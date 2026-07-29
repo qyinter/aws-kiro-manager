@@ -1,0 +1,20 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "Go: Main",
+      "type": "go",
+      "request": "launch",
+      "mode": "debug",
+      "program": "${workspaceFolder}/cmd/kiro-manager",
+      // 工作目录固定为仓库根，-db 的默认值 data/data.db 才会落在 <repo>/data，
+      // 与容器挂载 /app/data 以及命令行直接启动时保持一致。
+      "cwd": "${workspaceFolder}",
+      "args": ["-addr", ":9090"],
+      // 本机 Go 1.23 比 Delve 1.25+ 要求的最低版本旧，跳过版本校验即可调试。
+      // 想要官方支持的组合，二选一：把 Go 升到 1.24+，或装回配套的旧版 Delve
+      // （go install github.com/go-delve/delve/cmd/dlv@v1.23.1）。
+      "dlvFlags": ["--check-go-version=false"]
+    }
+  ]
+}

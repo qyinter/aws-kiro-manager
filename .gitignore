@@ -1,0 +1,19 @@
+# 编译产物。必须带前导斜杠锚定到仓库根：不带斜杠的 kiro-manager 会匹配任意
+# 层级的同名路径，把源码目录 cmd/kiro-manager/ 一起吞掉。
+/kiro-manager
+
+# VS Code / Delve 调试时在包目录下生成的临时二进制
+__debug_bin*
+
+# 运行时数据统一放在 data/：数据库、WAL 和 admin.key。
+# 本地直接跑与容器挂载 /app/data 是同一套布局。
+/data/
+
+# 旧布局遗留（历史版本默认写在仓库根目录）
+data.db
+data.db-wal
+data.db-shm
+*.db-journal
+admin.key
+/data
+.env

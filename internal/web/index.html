@@ -1,0 +1,1020 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Kiro 管理系统</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:-apple-system,'PingFang SC','Microsoft YaHei',sans-serif;background:#0b0f1a;color:#e2e8f0;min-height:100vh}
+
+/* ── Login ── */
+.login-wrap{display:flex;align-items:center;justify-content:center;min-height:100vh;background:linear-gradient(135deg,#0b0f1a,#1a1f36)}
+.login-card{background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.1);border-radius:20px;padding:40px;width:380px;backdrop-filter:blur(20px)}
+.login-card h1{font-size:24px;color:#fff;margin-bottom:6px}
+.login-card p{color:rgba(255,255,255,.5);margin-bottom:24px;font-size:14px}
+.login-card input{width:100%;height:44px;padding:0 14px;border:1px solid rgba(255,255,255,.15);border-radius:12px;font-size:14px;outline:none;background:rgba(255,255,255,.06);color:#fff}
+.login-card input:focus{border-color:#4f6ef7;box-shadow:0 0 0 3px rgba(79,110,247,.2)}
+.login-card button{width:100%;height:44px;border:none;border-radius:12px;background:linear-gradient(135deg,#4f6ef7,#7c5cfc);color:#fff;font-size:15px;font-weight:600;cursor:pointer;margin-top:16px;transition:.2s}
+.login-card button:hover{transform:translateY(-1px);box-shadow:0 8px 25px rgba(79,110,247,.35)}
+.login-err{color:#f87171;font-size:13px;margin-top:8px;min-height:20px}
+
+/* ── User Status Page ── */
+.user-view{display:none;min-height:100vh;background:linear-gradient(160deg,#0b0f1a 0%,#111827 50%,#0f172a 100%);position:relative;overflow:hidden}
+.user-view::before{content:'';position:absolute;top:-200px;right:-200px;width:600px;height:600px;background:radial-gradient(circle,rgba(79,110,247,.12),transparent 70%);pointer-events:none}
+.user-view::after{content:'';position:absolute;bottom:-150px;left:-150px;width:500px;height:500px;background:radial-gradient(circle,rgba(124,92,252,.08),transparent 70%);pointer-events:none}
+.uv-top{display:flex;justify-content:space-between;align-items:center;padding:20px 32px}
+.uv-top .logo{font-size:16px;font-weight:700;color:rgba(255,255,255,.7)}
+.uv-top .user-pill{display:flex;align-items:center;gap:10px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.08);border-radius:99px;padding:6px 16px 6px 12px;font-size:13px;color:rgba(255,255,255,.6)}
+.uv-top .user-pill .dot{width:8px;height:8px;border-radius:50%;background:#22c55e;box-shadow:0 0 8px #22c55e}
+.uv-top .user-pill span{cursor:pointer;margin-left:6px;color:rgba(255,255,255,.3);font-size:11px}.uv-top .user-pill span:hover{color:#f87171}
+.uv-center{display:flex;flex-direction:column;align-items:center;justify-content:center;padding:40px 20px 20px;position:relative;z-index:1}
+.status-ring{width:180px;height:180px;border-radius:50%;display:flex;align-items:center;justify-content:center;flex-direction:column;position:relative}
+.status-ring::before{content:'';position:absolute;inset:-4px;border-radius:50%;border:2px solid rgba(79,110,247,.3);animation:pulse-ring 3s ease-in-out infinite}
+.status-ring.ok{background:radial-gradient(circle,rgba(34,197,94,.15),transparent 70%)}.status-ring.ok::before{border-color:rgba(34,197,94,.4)}
+.status-ring.dead{background:radial-gradient(circle,rgba(239,68,68,.15),transparent 70%)}.status-ring.dead::before{border-color:rgba(239,68,68,.4);animation:pulse-ring-red 2s ease-in-out infinite}
+.status-ring .big{font-size:42px;font-weight:800;letter-spacing:-2px}
+.status-ring .big.g{color:#22c55e}.status-ring .big.r{color:#ef4444}.status-ring .big.b{color:#4f6ef7}.status-ring .big.y{color:#f59e0b}
+.status-ring.generating{background:radial-gradient(circle,rgba(245,158,11,.15),transparent 70%)}.status-ring.generating::before{border-color:rgba(245,158,11,.5);animation:spin-ring 1.5s linear infinite}
+@keyframes spin-ring{0%{transform:rotate(0deg)}100%{transform:rotate(360deg)}}
+.status-ring .sub{font-size:12px;color:rgba(255,255,255,.4);margin-top:2px}
+@keyframes pulse-ring{0%,100%{opacity:.5;transform:scale(1)}50%{opacity:1;transform:scale(1.03)}}
+@keyframes pulse-ring-red{0%,100%{opacity:.4;transform:scale(1)}50%{opacity:1;transform:scale(1.05)}}
+.status-label{font-size:15px;color:rgba(255,255,255,.7);margin-top:20px;font-weight:500}
+.uptime{font-size:12px;color:rgba(255,255,255,.3);margin-top:6px}
+
+.uv-stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:14px;max-width:700px;width:100%;margin:30px auto 0;padding:0 20px}
+.uv-sc{background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.07);border-radius:16px;padding:16px 18px;text-align:center;transition:.2s}
+.uv-sc:hover{background:rgba(255,255,255,.07);border-color:rgba(255,255,255,.12)}
+.uv-sc .n{font-size:28px;font-weight:700;letter-spacing:-1px}
+.uv-sc .n.g{color:#22c55e}.uv-sc .n.r{color:#ef4444}.uv-sc .n.y{color:#f59e0b}
+.uv-sc .l{font-size:11px;color:rgba(255,255,255,.35);margin-top:4px;text-transform:uppercase;letter-spacing:.5px}
+
+/* 按钮从 5 个涨到 7 个，排成一长条不好扫读。限宽让它们自然折行。 */
+.uv-actions{display:flex;gap:12px;margin-top:36px;justify-content:center;flex-wrap:wrap;padding:0 20px;max-width:720px;margin-left:auto;margin-right:auto}
+.uv-btn{height:46px;padding:0 28px;border:none;border-radius:14px;font-size:14px;font-weight:600;cursor:pointer;transition:.2s;display:inline-flex;align-items:center;gap:8px}
+.uv-btn:hover{transform:translateY(-2px)}
+.uv-btn.primary{background:linear-gradient(135deg,#4f6ef7,#7c5cfc);color:#fff;box-shadow:0 8px 30px rgba(79,110,247,.3)}
+.uv-btn.ghost{background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.12);color:rgba(255,255,255,.7)}
+.uv-btn.ghost:hover{background:rgba(255,255,255,.1)}
+
+.uv-flags{display:flex;gap:8px;margin-top:24px;justify-content:center;flex-wrap:wrap}
+.uv-flag{display:inline-flex;align-items:center;gap:6px;padding:4px 12px;border-radius:99px;font-size:11px;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.06);color:rgba(255,255,255,.4)}
+.uv-flag .ind{width:6px;height:6px;border-radius:50%}
+.uv-flag .ind.on{background:#22c55e;box-shadow:0 0 6px #22c55e}.uv-flag .ind.off{background:#6b7280}
+.uv-orders{position:relative;z-index:1;max-width:920px;width:calc(100% - 40px);margin:34px auto 50px;padding-top:22px;border-top:1px solid rgba(255,255,255,.08)}
+.uv-orders-h{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px}
+.uv-orders-h h3{font-size:15px;color:rgba(255,255,255,.8)}
+.uv-orders-h span{font-size:11px;color:rgba(255,255,255,.3)}
+.uv-orders-wrap{overflow-x:auto;border:1px solid rgba(255,255,255,.08);border-radius:8px;background:rgba(255,255,255,.025)}
+.uv-orders table{min-width:720px}
+.uv-orders th{color:rgba(255,255,255,.38);border-bottom-color:rgba(255,255,255,.08);background:rgba(255,255,255,.025)}
+.uv-orders td{color:rgba(255,255,255,.68);border-bottom-color:rgba(255,255,255,.05)}
+.uv-orders tr:hover td{background:rgba(255,255,255,.035)}
+.uv-orders .order-id{font-family:monospace;font-size:11px;color:#818cf8}
+.uv-orders .empty{color:rgba(255,255,255,.3)}
+
+/* ── Key Dialog ── */
+.key-dialog{display:none;position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:100;align-items:center;justify-content:center;backdrop-filter:blur(4px)}
+.key-dialog.show{display:flex}
+/* Key 弹窗原本是早期深色主题的遗留（深蓝底 + 白字），和其余 .mo-c 白底弹窗
+   撞在一起很突兀。这里统一到同一套浅色，配色与 .mo-c 对齐。 */
+.kd-c{background:#fff;border:1px solid #eee;border-radius:16px;padding:24px;width:600px;max-width:92vw;max-height:80vh;overflow-y:auto;color:#1a1a2e}
+.kd-c h3{font-size:18px;color:#1a1a2e;margin-bottom:4px}
+.kd-sub{font-size:12px;color:#888;margin-bottom:16px}
+.kd-toggle{display:flex;align-items:center;gap:8px;margin-bottom:14px;font-size:13px;color:#555;cursor:pointer;user-select:none}
+.kd-toggle input{accent-color:#4f46e5;width:16px;height:16px}
+.kd-key{background:#fafbff;border:1px solid #eee;border-radius:12px;padding:14px;margin-bottom:10px;transition:.15s}
+.kd-key:hover{border-color:#c7d2fe;background:#f5f7ff}
+.kd-key .kv{font-family:monospace;font-size:13px;color:#1a1a2e;word-break:break-all;margin-bottom:6px}
+.kd-key .km{font-size:11px;color:#9ca3af;display:flex;gap:12px;flex-wrap:wrap;align-items:center}
+.kd-key .copy-btn{font-size:11px;color:#4f46e5;cursor:pointer;margin-left:auto}.kd-key .copy-btn:hover{text-decoration:underline}
+.kd-key.dead-key{opacity:.5}
+.kd-key.dead-key .kv{text-decoration:line-through;color:#9ca3af}
+.kd-empty{text-align:center;padding:30px;color:#9ca3af;font-size:13px}
+.kd-close{position:absolute;top:16px;right:20px;color:#9ca3af;font-size:20px;cursor:pointer;background:none;border:none;line-height:1}.kd-close:hover{color:#1a1a2e}
+
+/* ── Admin ── */
+:root{
+  --bg:#f4f6fb;--card:#fff;--ink:#1a2233;--muted:#8a94a8;--line:#e9edf5;
+  --brand:#4f6ef7;--brand-2:#7c5cfc;--grad:linear-gradient(135deg,#4f6ef7,#7c5cfc);
+  --ok-bg:#e8f9ef;--bad-bg:#fdeef1;--warn-bg:#fdf3e2;
+  --shadow-sm:0 1px 2px rgba(23,32,60,.05),0 4px 16px rgba(23,32,60,.05);
+  --shadow-md:0 10px 30px rgba(23,32,60,.1);
+}
+.admin-view{display:none;min-height:100vh;background:radial-gradient(1100px 480px at 88% -10%,rgba(124,92,252,.07),transparent 60%),radial-gradient(900px 420px at -10% 110%,rgba(79,110,247,.06),transparent 60%),var(--bg);color:var(--ink)}
+.admin-view ::selection{background:rgba(79,110,247,.18)}
+.admin-view ::-webkit-scrollbar{width:8px;height:8px}
+.admin-view ::-webkit-scrollbar-thumb{background:#ccd4e4;border-radius:4px}
+.admin-view ::-webkit-scrollbar-thumb:hover{background:#b3bdd4}
+.side{position:fixed;left:0;top:0;bottom:0;width:216px;background:linear-gradient(180deg,#171c30 0%,#12162a 55%,#0f1322 100%);color:#fff;padding:22px 0 14px;z-index:10;display:flex;flex-direction:column;box-shadow:4px 0 24px rgba(10,14,30,.15)}
+.side .logo{display:flex;align-items:center;gap:10px;padding:0 20px 18px;font-size:16px;font-weight:700;letter-spacing:-.3px;border-bottom:1px solid rgba(255,255,255,.07);margin-bottom:14px}
+.side .logo::before{content:'K';display:flex;align-items:center;justify-content:center;width:28px;height:28px;border-radius:9px;background:var(--grad);color:#fff;font-size:14px;font-weight:800;box-shadow:0 4px 12px rgba(99,102,241,.45);flex-shrink:0}
+.side nav{flex:1;padding:0 12px;display:flex;flex-direction:column;gap:3px;overflow-y:auto}
+.side nav a{display:flex;align-items:center;gap:11px;padding:10px 12px;color:rgba(255,255,255,.55);text-decoration:none;font-size:13.5px;font-weight:500;border-radius:10px;transition:.18s}
+.side nav a svg{width:17px;height:17px;flex-shrink:0;opacity:.7;transition:.18s}
+.side nav a:hover{color:#fff;background:rgba(255,255,255,.06)}
+.side nav a:hover svg{opacity:1}
+.side nav a.on{color:#fff;background:linear-gradient(135deg,rgba(79,110,247,.95),rgba(124,92,252,.95));box-shadow:0 6px 18px rgba(79,110,247,.35)}
+.side nav a.on svg{opacity:1}
+.side .uinfo{margin:10px 12px 0;padding:12px 14px;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.07);border-radius:12px;font-size:12px;color:rgba(255,255,255,.5)}
+.side .uinfo b{display:block;color:rgba(255,255,255,.85);font-size:13px;margin-bottom:2px}
+.side .uinfo span{cursor:pointer;transition:.15s}.side .uinfo span:hover{color:#f87171}
+.main{margin-left:216px;padding:30px 34px 40px;min-height:100vh}
+.main h2{font-size:23px;font-weight:800;letter-spacing:-.4px;margin-bottom:20px;color:var(--ink)}
+
+.stats{display:grid;grid-template-columns:repeat(auto-fill,minmax(172px,1fr));gap:14px;margin-bottom:22px}
+.sc{position:relative;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:18px;box-shadow:var(--shadow-sm);transition:.2s;overflow:hidden}
+.sc::before{content:'';position:absolute;top:0;left:0;right:0;height:3px;background:var(--grad);opacity:0;transition:.2s}
+.sc:hover{transform:translateY(-2px);box-shadow:var(--shadow-md)}
+.sc:hover::before{opacity:1}
+.sc .lb{font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.7px;font-weight:600}
+.sc .vl{font-size:27px;font-weight:800;letter-spacing:-1px;margin-top:6px;font-variant-numeric:tabular-nums}
+.sc .vl.g{color:#16a34a}.sc .vl.r{color:#e11d48}.sc .vl.b{color:var(--brand)}.sc .vl.a{color:#d97706}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:20px 22px;box-shadow:var(--shadow-sm);margin-bottom:20px;color:var(--ink)}
+.card-h{display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;gap:10px;flex-wrap:wrap}
+.card-h h3{font-size:15px;font-weight:700;letter-spacing:-.2px}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th{text-align:left;padding:10px 12px;color:var(--muted);font-weight:600;border-bottom:1px solid var(--line);font-size:11px;letter-spacing:.6px;text-transform:uppercase;white-space:nowrap;background:#fafbfe}
+td{padding:11px 12px;border-bottom:1px solid #f1f4f9;max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#3b4358}
+tbody tr{transition:background .12s}
+tr:hover td{background:#f7f9ff}
+tbody tr:last-child td{border-bottom:none}
+.tabs{display:inline-flex;gap:4px;background:#f0f2f8;border:1px solid var(--line);border-radius:11px;padding:4px;margin-bottom:16px}
+.tabs .tab{appearance:none;border:0;background:none;padding:7px 16px;font-size:13px;font-weight:500;color:#6b7488;cursor:pointer;border-radius:8px;font-family:inherit;transition:.15s;white-space:nowrap}
+.tabs .tab:hover{color:var(--ink)}
+.tabs .tab.on{color:var(--brand);background:#fff;font-weight:600;box-shadow:0 1px 3px rgba(23,32,60,.1)}
+.tab-panel{display:none}
+.tab-panel.on{display:block}
+.pager{display:flex;justify-content:center;align-items:center;gap:8px;padding:14px 0 2px;font-size:13px;flex-wrap:wrap}
+.pager .pg-info{color:var(--muted)}
+.pager .btn{background:#fff;border:1px solid var(--line);color:#4a5268;box-shadow:none}
+.pager .btn:hover{border-color:#c9d4f5;color:var(--brand);background:#f7f9ff}
+.tw{overflow-x:auto}
+/* 表格圆角：卡片内表格容器裁掉表头的直角 */
+.card .tw{border:1px solid var(--line);border-radius:12px}
+.card .tw td{border-bottom-color:#f1f4f9}
+
+.btn{height:32px;padding:0 13px;border:none;border-radius:9px;font-size:12.5px;font-weight:600;cursor:pointer;display:inline-flex;align-items:center;gap:5px;transition:.16s;white-space:nowrap;font-family:inherit}
+.btn:hover{transform:translateY(-1px)}
+.btn:active{transform:none}
+.btn:disabled{opacity:.5;cursor:default;transform:none}
+.bp{background:var(--grad);color:#fff;box-shadow:0 3px 10px rgba(79,110,247,.3)}
+.bp:hover{box-shadow:0 6px 16px rgba(79,110,247,.4)}
+.bd{background:var(--bad-bg);color:#e11d48}.bd:hover{background:#fbdce3}
+.bg{background:#eef1f7;color:#4a5268}.bg:hover{background:#e4e9f2}
+.bs{background:var(--ok-bg);color:#16a34a}.bs:hover{background:#d7f3e3}
+.bw{background:var(--warn-bg);color:#d97706}.bw:hover{background:#fbe8c9}
+.btn.sm{height:26px;padding:0 9px;font-size:11px;border-radius:7px}
+.badge{display:inline-flex;align-items:center;gap:5px;padding:3px 9px;border-radius:99px;font-size:11px;font-weight:600;line-height:1.4}
+.badge::before{content:'';width:5px;height:5px;border-radius:50%;background:currentColor;opacity:.75}
+.b-active{background:var(--ok-bg);color:#15803d}.b-dead{background:var(--bad-bg);color:#dc2626}
+.b-unknown{background:var(--warn-bg);color:#b45309}.b-exhausted{background:#edf0f5;color:#64748b}
+.fg{margin-bottom:12px}
+.fg label{display:block;font-size:12px;font-weight:600;color:#525b70;margin-bottom:6px}
+.fg input,.fg textarea,.fg select{width:100%;height:38px;padding:0 12px;border:1.5px solid var(--line);border-radius:10px;font-size:13px;outline:none;font-family:inherit;color:var(--ink);background:#fbfcfe;transition:.15s}
+.fg input:focus,.fg textarea:focus,.fg select:focus{border-color:var(--brand);background:#fff;box-shadow:0 0 0 3px rgba(79,110,247,.12)}
+.fg textarea{height:90px;padding:9px 12px;resize:vertical}
+/* 列表页顶部的过滤控件（select / 搜索框） */
+.fsel{height:32px;border-radius:9px;border:1.5px solid var(--line);padding:0 9px;font-size:12px;background:#fff;color:#3b4358;outline:none;font-family:inherit;transition:.15s}
+.fsel:focus{border-color:var(--brand);box-shadow:0 0 0 3px rgba(79,110,247,.12)}
+.fr{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.fr3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px}
+.mo{display:none;position:fixed;inset:0;background:rgba(15,20,40,.45);z-index:100;align-items:center;justify-content:center;backdrop-filter:blur(5px)}
+.mo.show{display:flex}
+.mo-c{background:#fff;border-radius:18px;padding:26px;width:480px;max-width:90vw;max-height:90vh;overflow-y:auto;color:var(--ink);box-shadow:0 24px 70px rgba(10,15,40,.28);animation:moIn .2s ease both}
+@keyframes moIn{from{opacity:0;transform:translateY(10px) scale(.98)}to{opacity:1;transform:none}}
+.mo-c h3{font-size:17px;font-weight:700;letter-spacing:-.2px;margin-bottom:18px}
+.mo-c code{background:#f1f4fa;padding:2px 6px;border-radius:5px;font-size:12px}
+/* 弹窗一律浅色：内部表格/边框全是按白底设计的，跟随系统深色模式
+   会变成黑底配深灰字，整个弹窗看起来纯黑一片。 */
+.mo-a{display:flex;gap:10px;justify-content:flex-end;margin-top:20px}
+.page{display:none}.page.on{display:block;animation:pageIn .28s ease both}
+@keyframes pageIn{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+.toast{position:fixed;top:20px;right:20px;padding:11px 18px;border-radius:12px;background:rgba(23,28,48,.92);border:1px solid rgba(255,255,255,.1);backdrop-filter:blur(8px);box-shadow:0 10px 30px rgba(10,15,40,.3);color:#f1f5f9;font-size:13px;z-index:200;transform:translateY(-16px);opacity:0;transition:.25s;pointer-events:none}
+.toast.show{transform:translateY(0);opacity:1}
+@media(prefers-color-scheme:light){.toast{background:rgba(255,255,255,.95);border-color:#e2e8f0;color:#1e293b;box-shadow:0 10px 30px rgba(10,15,40,.12)}}
+.mono{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;letter-spacing:.3px;font-size:12px}
+.cp{cursor:pointer;color:var(--brand);font-size:11px;margin-left:4px;font-weight:500}.cp:hover{text-decoration:underline}
+.empty{text-align:center;padding:36px;color:#9aa3b5;font-size:13px}
+/* 我的 API Key 弹窗里的 ghost 按钮原样式是按深色底设计的，在白底弹窗里几乎看不见 */
+.kd-c .uv-btn.ghost{background:#eef1f7;border-color:transparent;color:#4a5268}
+.kd-c .uv-btn.ghost:hover{background:#e4e9f2}
+@media(max-width:768px){
+.side{position:fixed;bottom:0;left:0;right:0;top:auto;width:100%;height:60px;flex-direction:row;padding:0;z-index:100;background:#12162a;box-shadow:0 -4px 20px rgba(10,14,30,.3)}
+.side .logo{display:none}
+.side nav{display:flex;flex-direction:row;gap:0;padding:0 4px;flex:1;overflow:visible}
+.side nav a{flex:1;flex-direction:column;justify-content:center;gap:3px;text-align:center;padding:6px 0;margin:6px 2px;border-radius:10px;font-size:10px}
+.side nav a svg{width:16px;height:16px}
+.side nav a span{display:block;font-size:10px}
+.side nav a.on{box-shadow:none}
+.side .uinfo{display:none}
+.main{margin-left:0;margin-bottom:60px;padding:14px}
+.main h2{font-size:19px}
+.stats{grid-template-columns:repeat(2,1fr);gap:10px}
+.tabs{max-width:100%;overflow-x:auto}
+.fr,.fr3{grid-template-columns:1fr}
+.uv-stats{grid-template-columns:repeat(2,1fr);padding:0 12px}
+.uv-actions{flex-direction:column;padding:0 16px}
+.uv-btn{width:100%;justify-content:center}
+.uv-orders{width:calc(100% - 24px);margin-top:28px}
+.tw{overflow-x:auto;-webkit-overflow-scrolling:touch}
+table{min-width:600px}
+.card-h{flex-direction:column;gap:8px;align-items:flex-start}
+.card-h>div{flex-wrap:wrap}
+.mo-c{width:95vw;padding:16px}
+.mdl-grid{grid-template-columns:repeat(auto-fill,minmax(150px,1fr))}
+.toast{left:12px;right:12px;top:auto;bottom:74px}
+}
+</style>
+</head>
+<body>
+
+<!-- Login -->
+<div id="L" class="login-wrap">
+  <div class="login-card">
+    <h1>Kiro Manager</h1>
+    <p>API Key 全生命周期管理</p>
+    <input type="password" id="lk" placeholder="输入密钥登录" onkeydown="if(event.key==='Enter')login()">
+    <button onclick="login()">登 录</button>
+    <div class="login-err" id="le"></div>
+  </div>
+</div>
+
+<!-- ══════════ User View (non-admin) ══════════ -->
+<div id="UV" class="user-view">
+  <div class="uv-top">
+    <div class="logo">Kiro Manager</div>
+    <div class="user-pill"><div class="dot" id="uv-dot"></div><span id="uv-name">-</span> <span onclick="logout()">退出</span></div>
+  </div>
+
+  <div class="uv-center">
+    <div class="status-ring ok" id="uv-ring">
+      <div class="big g" id="uv-alive">0</div>
+      <div class="sub">存活 Key</div>
+    </div>
+    <div class="status-label" id="uv-label">系统运行中</div>
+    <div class="uptime" id="uv-uptime">启动于 -</div>
+  </div>
+
+  <div class="uv-stats">
+    <div class="uv-sc"><div class="n" id="uv-s-stock" style="color:#818cf8">0</div><div class="l">剩余库存</div></div>
+    <div class="uv-sc"><div class="n y" id="uv-s-total">0</div><div class="l">总数</div></div>
+    <div class="uv-sc"><div class="n" id="uv-s-quota" style="color:#818cf8">-</div><div class="l">我的余额</div></div>
+    <div class="uv-sc" id="uv-burn-card" title="你名下正在跑的 Key，单个 Key 每分钟消耗的点数平均值（悬停看合计）"><div class="n" id="uv-s-burn" style="color:#f59e0b">-</div><div class="l">单 Key 平均 / 分钟</div></div>
+  </div>
+
+  <div class="uv-flags" id="uv-flags">
+    <div class="uv-flag"><div class="ind off" id="uv-f-check"></div>自动检测</div>
+    <div class="uv-flag"><div class="ind off" id="uv-f-gen"></div>自动开号</div>
+    <div class="uv-flag" id="uv-f-interval">间隔 30 分钟</div>
+  </div>
+
+  <div class="uv-actions">
+    <button class="uv-btn primary" onclick="openBuyMo()">提取 Key</button>
+    <button class="uv-btn ghost" onclick="showKeyDialog()">我的 API Key</button>
+    <button class="uv-btn ghost" onclick="openRedeemMo()">兑换码充值</button>
+    <button class="uv-btn ghost" onclick="openOrdersMo()">我的提取订单</button>
+    <button class="uv-btn ghost" onclick="openGenMo()">最近开号</button>
+    <button class="uv-btn ghost" onclick="showMo('webhookMo')">Webhook 设置</button>
+    <button class="uv-btn ghost" onclick="showMo('apiDocMo')">API 文档</button>
+  </div>
+
+</div>
+
+<!-- Key Dialog (user) -->
+<div class="key-dialog" id="keyDlg">
+  <div class="kd-c" style="position:relative">
+    <button class="kd-close" onclick="hideKeyDlg()">&times;</button>
+    <h3>我的 API Key</h3>
+    <div class="kd-sub" id="kd-sub">当前分配给你的可用 Key</div>
+    <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px">
+      <label class="kd-toggle" style="margin-bottom:0"><input type="checkbox" id="kd-hist" onchange="loadMyKeys()"> 显示历史 (已失效)</label>
+      <button class="uv-btn ghost" style="height:32px;padding:0 14px;font-size:12px" onclick="copyAllActive()">一键复制全部可用 Key</button>
+    </div>
+    <div id="kd-list"></div>
+  </div>
+</div>
+
+<!-- ══════════ Admin View ══════════ -->
+<div id="AV" class="admin-view">
+  <aside class="side">
+    <div class="logo"><span>Kiro 管理</span></div>
+    <nav id="nav">
+      <a href="#" data-p="dash" class="on" onclick="go('dash')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg><span>仪表盘</span></a>
+      <a href="#" data-p="pool" onclick="go('pool')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"/><path d="M3 12c0 1.66 4 3 9 3s9-1.34 9-3"/></svg><span>AK/SK 池</span></a>
+      <a href="#" data-p="users" onclick="go('users')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg><span>用户管理</span></a>
+      <a href="#" data-p="keys" onclick="go('keys')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 2l-2 2m-7.61 7.61a5.5 5.5 0 1 1-7.778 7.778 5.5 5.5 0 0 1 7.777-7.777zm0 0L15.5 7.5m0 0l3 3L22 7l-3-3m-3.5 3.5L19 4"/></svg><span>API Key</span></a>
+      <a href="#" data-p="redeem" onclick="go('redeem')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 12 20 22 4 22 4 12"/><rect x="2" y="7" width="20" height="5"/><line x1="12" y1="22" x2="12" y2="7"/><path d="M12 7H7.5a2.5 2.5 0 0 1 0-5C11 2 12 7 12 7z"/><path d="M12 7h4.5a2.5 2.5 0 0 0 0-5C13 2 12 7 12 7z"/></svg><span>兑换码</span></a>
+      <a href="#" data-p="logs" onclick="go('logs')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg><span>系统日志</span></a>
+      <a href="#" data-p="set" onclick="go('set')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg><span>系统设置</span></a>
+    </nav>
+    <div class="uinfo"><b id="un">-</b><span id="ur">-</span><br><span onclick="logout()">退出登录</span></div>
+  </aside>
+  <div class="main">
+    <div id="p-dash" class="page on">
+      <h2>仪表盘</h2>
+      <div class="stats">
+        <div class="sc"><div class="lb">存活 Key</div><div class="vl g" id="d-a">0</div></div>
+        <div class="sc"><div class="lb">已死 Key</div><div class="vl r" id="d-d">0</div></div>
+        <div class="sc"><div class="lb">Key 总数</div><div class="vl b" id="d-t">0</div></div>
+        <div class="sc"><div class="lb">AK/SK 池</div><div class="vl a" id="d-p">0/0</div></div>
+        <div class="sc"><div class="lb">用户数</div><div class="vl" id="d-u">0</div></div>
+      </div>
+      <div class="card"><div class="card-h"><h3>实时控制台</h3><span style="font-size:11px;color:#22c55e" id="live-status"></span></div><div id="live-console" style="background:#0f1322;border:1px solid #1e2540;border-radius:12px;padding:14px;height:280px;overflow-y:auto;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px;line-height:1.6;color:#94a3b8"></div></div>
+      <div class="card" style="margin-top:16px"><div class="card-h"><h3>最近开号日志</h3></div><div class="tw"><table><thead><tr><th>时间</th><th>数量</th><th>状态</th><th>输出</th></tr></thead><tbody id="tb-dash-log"></tbody></table></div></div>
+    </div>
+    <div id="p-pool" class="page"><h2>AK/SK 池</h2><div class="card"><div class="card-h"><h3>凭证池</h3><div style="display:flex;gap:6px"><button class="btn bp" onclick="showMo('poolMo')">添加</button><button class="btn bp" onclick="checkAll()">全量检测</button></div></div><div class="tw"><table><thead><tr><th>#</th><th>AK</th><th>SK</th><th>区域</th><th>状态</th><th>开号模式</th><th>Kiro 权限</th><th>模型</th><th>备注</th><th>操作</th></tr></thead><tbody id="tb-pool"></tbody></table></div><div class="pager" id="pool-pager"></div></div></div>
+    <div id="p-users" class="page"><h2>用户管理</h2>
+      <div class="stats">
+        <div class="sc"><div class="lb">用户数</div><div class="vl" id="us-users">0</div></div>
+        <div class="sc"><div class="lb">未消费余额</div><div class="vl a" id="us-balance">0</div></div>
+        <div class="sc"><div class="lb">已消费额度</div><div class="vl b" id="us-used">0</div></div>
+        <div class="sc"><div class="lb">预留锁定</div><div class="vl" id="us-reserved" style="color:#818cf8">0</div></div>
+        <div class="sc"><div class="lb">有余额 / 有预留</div><div class="vl g" id="us-withbal">0</div></div>
+      </div>
+      <div class="card"><div class="card-h"><h3>用户列表</h3><button class="btn bp" onclick="showMo('userMo')">添加</button></div><div class="tw"><table><thead><tr><th>名称</th><th>密钥</th><th>最小</th><th>最大</th><th>余额</th><th>已用</th><th>预留</th><th>Webhook</th><th>角色</th><th>操作</th></tr></thead><tbody id="tb-user"></tbody></table></div><div class="pager" id="user-pager"></div></div></div>
+    <div id="p-keys" class="page"><h2>API Key</h2><div class="card" id="reserv-card" style="display:none"><div class="card-h"><h3 id="reserv-sum" style="margin:0">本轮未提取</h3><span onclick="loadReservations()" style="color:#818cf8;cursor:pointer;font-size:12px">刷新</span></div><div id="reserv-pills" style="display:flex;flex-wrap:wrap;gap:8px;padding:2px 0"></div></div><div class="card"><div class="card-h"><h3>Key 列表</h3><div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center"><select id="kf" onchange="onKeyFilterChange()" class="fsel"><option value="">全部状态</option><option value="active">存活</option><option value="dead">已死</option><option value="sold">已出库</option><option value="revoked">已吊销</option></select><select id="kf-pool" onchange="onKeyFilterChange()" class="fsel"><option value="">全部母号</option></select><input id="kf-q" placeholder="搜索账号 / Key" onchange="onKeyFilterChange()" class="fsel" style="width:150px"><button class="btn bg" onclick="showMo('impMo')">导入</button><button class="btn bp" onclick="checkSample()">抽查</button><button class="btn bs" onclick="exportKeys()">导出</button><button class="btn bs" onclick="quickExport()">快速出库</button><button class="btn bw" onclick="markSold()" id="btn-sold" style="display:none">出库选中</button><button class="btn bd" onclick="revokeSelected()" id="btn-revoke" style="display:none">吊销选中</button></div></div><div class="tw"><table><thead><tr><th style="width:30px"><input type="checkbox" id="key-check-all" onchange="toggleAllKeys(this)"></th><th>账号</th><th>Key</th><th>所属</th><th>母号</th><th>状态</th><th>平均1分钟消耗点数</th><th>操作</th></tr></thead><tbody id="tb-key"></tbody></table></div><div class="pager" id="keys-pager"></div></div></div>
+    <div id="p-redeem" class="page"><h2>兑换码</h2>
+      <div class="stats">
+        <div class="sc"><div class="lb">未使用</div><div class="vl g" id="rc-unused">0</div></div>
+        <div class="sc"><div class="lb">已使用</div><div class="vl b" id="rc-used">0</div></div>
+        <div class="sc"><div class="lb">总张数</div><div class="vl" id="rc-total">0</div></div>
+        <div class="sc"><div class="lb">未使用额度</div><div class="vl a" id="rc-unused-quota">0</div></div>
+        <div class="sc"><div class="lb">已兑换额度</div><div class="vl" id="rc-used-quota">0</div></div>
+      </div>
+      <div class="card"><div class="card-h"><h3>批量生成</h3><span style="font-size:12px;color:#888">兑换后额度直接加到用户余额</span></div>
+        <div class="fr3">
+          <div class="fg"><label>生成张数</label><input id="m-rc-count" type="number" value="10" min="1" max="500"></div>
+          <div class="fg"><label>每张额度</label><input id="m-rc-quota" type="number" value="100" min="1"></div>
+          <div class="fg"><label>备注 (可选)</label><input id="m-rc-note" placeholder="如: 双十一活动"></div>
+        </div>
+        <button class="btn bp" id="rc-create-btn" onclick="createRedeem()">生成兑换码</button>
+        <div id="rc-new" style="display:none;margin-top:14px"></div>
+      </div>
+      <div class="card" style="margin-top:16px"><div class="card-h"><h3>兑换码列表</h3><div style="display:flex;gap:6px;align-items:center"><select id="rc-filter" onchange="resetPage('redeem');loadRedeem()" class="fsel"><option value="">全部</option><option value="unused">未使用</option><option value="used">已使用</option></select><button class="btn bs" onclick="copyUnusedRedeem()">复制未使用</button><button class="btn bd" onclick="delSelectedRedeem()" id="btn-rc-del" style="display:none">删除选中</button></div></div><div class="tw"><table><thead><tr><th style="width:30px"><input type="checkbox" id="rc-check-all" onchange="toggleAllRedeem(this)" title="全选本页未使用的兑换码"></th><th>兑换码</th><th>额度</th><th>状态</th><th>创建人</th><th>创建时间</th><th>使用者</th><th>使用时间</th><th>批次</th><th>备注</th><th>操作</th></tr></thead><tbody id="tb-redeem"></tbody></table></div><div class="pager" id="redeem-pager"></div></div>
+    </div>
+    <div id="p-logs" class="page"><h2>系统日志</h2>
+      <div class="card">
+        <div class="tabs" id="log-tabs">
+          <button class="tab on" data-tab="orders" onclick="goLogTab('orders')">提取订单</button>
+          <button class="tab" data-tab="syslog" onclick="goLogTab('syslog')">操作日志</button>
+          <button class="tab" data-tab="genlog" onclick="goLogTab('genlog')">开号日志</button>
+          <button class="tab" data-tab="whlog" onclick="goLogTab('whlog')">Webhook 投递</button>
+        </div>
+        <div class="tab-panel on" id="logtab-orders"><div class="tw"><table><thead><tr><th>时间</th><th>用户</th><th>IP</th><th>请求</th><th>出 Key</th><th>客户端订单 ID</th></tr></thead><tbody id="tb-orders"></tbody></table></div><div class="pager" id="orders-pager"></div></div>
+        <div class="tab-panel" id="logtab-syslog"><div class="tw"><table><thead><tr><th>时间</th><th>IP</th><th>操作</th></tr></thead><tbody id="tb-syslog"></tbody></table></div><div class="pager" id="syslog-pager"></div></div>
+        <div class="tab-panel" id="logtab-genlog"><div class="tw"><table><thead><tr><th>时间</th><th>数量</th><th>状态</th><th>输出</th></tr></thead><tbody id="tb-log"></tbody></table></div><div class="pager" id="genlog-pager"></div></div>
+        <div class="tab-panel" id="logtab-whlog">
+          <div style="display:flex;gap:6px;margin-bottom:10px">
+            <select id="wh-pool" onchange="resetPage('whlog');loadWebhookLogs()" class="fsel"><option value="">全部母号</option></select>
+            <select id="wh-event" onchange="resetPage('whlog');loadWebhookLogs()" class="fsel"><option value="">全部事件</option><option value="all_keys_dead">全部死亡</option><option value="new_keys_available">新 Key 就绪</option><option value="test">测试推送</option></select>
+          </div>
+          <div class="tw"><table><thead><tr><th>时间</th><th>事件</th><th>母号</th><th>用户</th><th>目标</th><th>次数</th><th>结果</th><th>耗时</th><th>详情</th></tr></thead><tbody id="tb-whlog"></tbody></table></div><div class="pager" id="whlog-pager"></div>
+        </div>
+      </div>
+    </div>
+    <div id="p-set" class="page"><h2>系统设置</h2><div class="card">
+      <h3 style="margin-bottom:14px">API Key 存活检测</h3>
+      <p style="font-size:12px;color:#888;margin-bottom:14px">Kiro 原生链路 — runtime.{region}.kiro.dev，仅 403 判死</p>
+      <div class="fr"><div class="fg"><label>默认区域</label><select id="s-default_region"><option value="us-east-1">us-east-1</option><option value="eu-central-1">eu-central-1</option><option value="eu-north-1">eu-north-1</option></select></div><div class="fg"></div></div>
+      <h3 style="margin:18px 0 14px">自动监测 &amp; 自动开号</h3>
+      <div class="fr3"><div class="fg"><label>间隔(秒)</label><input id="s-check_interval" type="number" value="30"></div><div class="fg"><label>自动检测</label><select id="s-auto_check"><option value="false">关</option><option value="true">开</option></select></div><div class="fg"><label>全死自动开号</label><select id="s-auto_generate"><option value="false">关</option><option value="true">开</option></select></div></div>
+      <div class="fr3"><div class="fg"><label>自动开号数量</label><input id="s-auto_generate_count" type="number" value="10"></div><div class="fg"><label>订阅档位</label><select id="s-subscription_tier"><option value="20">$20</option><option value="40">$40</option><option value="100">$100</option><option value="200" selected>$200</option></select></div><div class="fg"><label>API Key 并发</label><input id="s-apikey_workers" type="number" value="5"></div></div>
+      <div class="fr3"><div class="fg"><label>超额封禁Key阈值 (平均点数/分钟, 0=关闭)</label><input id="s-usage_revoke_threshold" type="number" value="0"></div><div class="fg"></div><div class="fg"></div></div>
+      <div class="fr"><div class="fg"><label>时间段关闭自动开号 (北京时间, 格式 HH:MM-HH:MM, 支持跨零点; 时间段结束后会立即检测并开号)</label><input id="s-auto_generate_pause" placeholder="如 04:00-08:00, 留空 = 不限制"></div><div class="fg"></div></div>
+      <h3 style="margin:18px 0 14px">CAPTCHA 打码</h3>
+      <div class="fg"><label>YesCaptcha Key</label><input id="s-yescaptcha_key" placeholder="36725279a74f..."></div>
+      <h3 style="margin:18px 0 14px">动态代理</h3>
+      <div class="fr"><div class="fg"><label>Host</label><input id="s-proxy_host" placeholder="brd.superproxy.io"></div><div class="fg"><label>Port</label><input id="s-proxy_port" placeholder="33335"></div></div>
+      <div class="fg"><label>Username (支持 {{sessionId}} 模板)</label><input id="s-proxy_username" placeholder="brd-customer-xxx-session-{{sessionId}}"></div>
+      <div class="fg"><label>Password</label><input id="s-proxy_password" type="password"></div>
+      <button class="btn bp" onclick="saveSets()">保存</button>
+    </div></div>
+  </div>
+</div>
+
+<!-- Admin Modals -->
+<div class="mo" id="poolMo"><div class="mo-c"><h3>添加 AK/SK</h3><div class="fg"><label>AK</label><input id="m-ak" placeholder="AKIA..."></div><div class="fg"><label>SK</label><input id="m-sk"></div><div class="fr"><div class="fg"><label>区域</label><input id="m-rg" value="us-east-1"></div><div class="fg"><label>备注</label><input id="m-nt"></div></div><div class="fg"><label>开号模式 (本次添加的母号都用这个模式，之后可在列表里改)</label><select id="m-mode"><option value="group" selected>Group 统一订阅</option><option value="user">用户单独分配 (订阅到分不出位置为止)</option></select></div><div class="fg"><label>批量 (每行: AK SK [区域] [备注])</label><textarea id="m-batch"></textarea></div><div class="mo-a"><button class="btn bg" onclick="hideMo('poolMo')">取消</button><button class="btn bp" onclick="addPool()">添加</button></div></div></div>
+<div class="mo" id="userMo"><div class="mo-c"><h3>添加用户</h3><div class="fg"><label>用户名</label><input id="m-un"></div><div class="fr3"><div class="fg"><label>最小购入</label><input id="m-umin" type="number" value="1"></div><div class="fg"><label>最大购入</label><input id="m-umax" type="number" value="10"></div><div class="fg"><label>余额</label><input id="m-uq" type="number" value="100"></div></div><div class="fr"><div class="fg"><label>预留锁定</label><input id="m-urv" type="number" value="0" placeholder="0 = 散户"></div><div class="fg"><label>Webhook</label><input id="m-uwh"></div></div><div class="mo-a"><button class="btn bg" onclick="hideMo('userMo')">取消</button><button class="btn bp" onclick="addUser()">创建</button></div></div></div>
+<div class="mo" id="editMo"><div class="mo-c"><h3>编辑用户</h3><input type="hidden" id="m-eid"><div class="fr3"><div class="fg"><label>最小</label><input id="m-emin" type="number"></div><div class="fg"><label>最大</label><input id="m-emax" type="number"></div><div class="fg"><label>余额</label><input id="m-eq" type="number"></div></div><div class="fr"><div class="fg"><label>预留锁定</label><input id="m-erv" type="number" value="0"></div><div class="fg"><label>Webhook</label><input id="m-ewh"></div></div><div class="mo-a"><button class="btn bg" onclick="hideMo('editMo')">取消</button><button class="btn bp" onclick="editUser()">保存</button></div></div></div>
+<div class="mo" id="impMo"><div class="mo-c"><h3>导入 Key</h3><div class="fg"><label>格式: 账号|密码|apikey|地址</label><textarea id="m-raw" style="height:180px"></textarea></div><div class="mo-a"><button class="btn bg" onclick="hideMo('impMo')">取消</button><button class="btn bp" onclick="impKeys()">导入</button></div></div></div>
+<div class="mo" id="genMo"><div class="mo-c"><h3>开新号</h3><input type="hidden" id="m-gen-pool"><p style="font-size:13px;color:#888;margin-bottom:6px">建 Group → 建用户 → 分配订阅 → 创建 API Key</p><p style="font-size:12px;color:#818cf8;margin-bottom:14px" id="m-gen-ak"></p><div class="fg"><label>数量</label><input id="m-gc" type="number" value="50"></div><div class="mo-a"><button class="btn bg" onclick="hideMo('genMo')">取消</button><button class="btn bs" onclick="genKeys()">开始</button></div></div></div>
+<div class="mo" id="metaMo"><div class="mo-c" style="max-width:720px"><h3 id="m-meta-title">详情</h3><div id="m-meta-content" style="max-height:480px;overflow:auto"></div><div class="mo-a"><button class="btn bg" onclick="hideMo('metaMo')">关闭</button></div></div></div>
+<style>
+.mdl-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:10px}
+.mdl-card{background:#f8f9fb;border:1px solid #e5e7eb;border-radius:10px;padding:12px 14px;transition:.15s}
+.mdl-card:hover{border-color:#818cf8;box-shadow:0 2px 8px rgba(129,140,248,.12)}
+.mdl-card .mc-name{font-size:13px;font-weight:600;color:#1e293b;margin-bottom:2px}
+.mdl-card .mc-id{font-size:11px;font-family:monospace;color:#94a3b8;margin-bottom:8px}
+.mdl-card .mc-stats{display:flex;gap:6px;flex-wrap:wrap}
+.mdl-card .mc-tag{font-size:10px;padding:2px 7px;border-radius:99px;font-weight:500;letter-spacing:.2px;white-space:nowrap}
+.mc-tag.rate{background:#ede9fe;color:#6d28d9}
+.mc-tag.input{background:#e0f2fe;color:#0369a1}
+.mc-tag.output{background:#ecfdf5;color:#047857}
+.mc-tag.cache{background:#fef3c7;color:#92400e}
+.mc-tag.origin{background:#f1f5f9;color:#475569}
+.meta-pre{background:#1e1e2e;color:#e2e8f0;padding:14px;border-radius:8px;font-size:13px;white-space:pre-wrap;word-break:break-all;font-family:monospace;margin:0}
+/* ── API Doc ── */
+.apidoc{max-height:min(68vh,680px);overflow:auto;font-size:13px;line-height:1.75;padding-right:8px}
+.apidoc::-webkit-scrollbar{width:8px}
+.apidoc::-webkit-scrollbar-thumb{background:#cbd5e1;border-radius:4px}
+.api-sub{font-size:12px;color:#94a3b8;margin:-12px 0 4px}
+.api-sec{margin:26px 0 4px;font-size:11px;font-weight:700;letter-spacing:1.5px;text-transform:uppercase;color:#818cf8;border-bottom:1px solid #e2e8f0;padding-bottom:6px}
+.api-sec:first-child{margin-top:2px}
+.api-ep{display:flex;align-items:center;gap:8px;margin:20px 0 6px;flex-wrap:wrap}
+.api-m{font-size:10px;font-weight:700;letter-spacing:.6px;padding:3px 9px;border-radius:6px;font-family:monospace;flex-shrink:0}
+.api-m.get{background:#e0f2fe;color:#0369a1}
+.api-m.post{background:#ecfdf5;color:#047857}
+.api-m.put{background:#fef3c7;color:#92400e}
+.api-m.hook{background:#ede9fe;color:#6d28d9}
+.api-path{font-family:ui-monospace,monospace;font-size:13.5px;font-weight:600;background:none!important;padding:0!important}
+.apidoc p{margin:4px 0}
+.apidoc pre{background:#0f172a;color:#cbd5e1;padding:12px 14px;border-radius:10px;font-size:12px;line-height:1.65;white-space:pre-wrap;word-break:break-all;font-family:ui-monospace,monospace;margin:8px 0;border:1px solid #1e293b}
+.api-codes{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0 2px}
+.api-codes span{font-size:11px;padding:2px 9px;border-radius:99px;background:#f1f5f9;color:#475569;white-space:nowrap}
+.api-codes span b{color:#dc2626;font-family:monospace;margin-right:3px}
+</style>
+<div class="mo" id="buyMo"><div class="mo-c" style="max-width:500px"><h3>提取 API Key</h3><p style="font-size:13px;color:#888;margin-bottom:6px">本轮最大可提取 <span id="m-buy-max" style="color:#22c55e;font-weight:600">0</span> 个</p><p id="m-buy-limits" style="font-size:12px;color:#9ca3af;margin-bottom:12px"></p><div class="fg"><label>提取数量</label><input id="m-buy-cnt" type="number" value="10" min="1"></div><div id="m-buy-result" style="display:none;margin-bottom:12px"></div><div class="mo-a"><button class="btn bg" onclick="hideMo('buyMo')">关闭</button><button class="btn bp" id="m-buy-btn" onclick="doBuy()">提取</button></div></div></div>
+<div class="mo" id="ordersMo"><div class="mo-c" style="max-width:760px"><h3>我的提取订单</h3><p style="font-size:12px;color:#888;margin-bottom:12px">最近 50 条</p><div class="uv-orders-wrap" style="max-height:420px;overflow:auto"><table><thead><tr><th>时间</th><th>请求数量</th><th>实际数量</th><th>IP</th><th>订单 ID</th></tr></thead><tbody id="uv-orders-body"><tr><td colspan="5" class="empty">暂无订单</td></tr></tbody></table></div><div class="mo-a"><button class="btn bg" onclick="hideMo('ordersMo')">关闭</button></div></div></div>
+<div class="mo" id="genMoUser"><div class="mo-c" style="max-width:560px"><h3>最近开号</h3><div id="uv-gen-summary" style="border:1px solid #e5e7eb;border-radius:10px;padding:12px;margin-bottom:12px;font-size:13px">加载中...</div><div class="uv-orders-wrap" style="max-height:320px;overflow:auto"><table><thead><tr><th>时间</th><th>数量</th><th>状态</th></tr></thead><tbody id="uv-gen-body"><tr><td colspan="3" class="empty">暂无记录</td></tr></tbody></table></div><div class="mo-a"><button class="btn bg" onclick="hideMo('genMoUser')">关闭</button></div></div></div>
+<div class="mo" id="redeemMo"><div class="mo-c" style="max-width:460px"><h3>兑换码充值</h3><p style="font-size:12px;color:#888;margin-bottom:12px">输入兑换码，额度会立即加到你的余额上。每张码只能使用一次。</p><div class="fg"><label>兑换码</label><input id="m-redeem-code" placeholder="KM-XXXXX-XXXXX-XXXXX" onkeydown="if(event.key==='Enter')doRedeem()"></div><div id="m-redeem-result" style="display:none;margin-bottom:12px"></div><div class="mo-a"><button class="btn bg" onclick="hideMo('redeemMo')">关闭</button><button class="btn bp" id="m-redeem-btn" onclick="doRedeem()">兑换</button></div></div></div>
+<div class="mo" id="webhookMo"><div class="mo-c" style="max-width:500px"><h3>Webhook 设置</h3><p style="font-size:12px;color:#888;margin-bottom:12px">新 Key 就绪或全部失效时推送通知到此 URL</p><div class="fg"><label>Webhook URL</label><input id="m-my-webhook" placeholder="http://或https://your-server.com/webhook"></div><div class="mo-a"><button class="btn bg" onclick="hideMo('webhookMo')">取消</button><button class="btn bs" onclick="testMyWebhook()">测试</button><button class="btn bp" onclick="saveMyWebhook()">保存</button></div></div></div>
+
+<div class="mo" id="apiDocMo"><div class="mo-c" style="width:min(920px,94vw);max-width:94vw"><h3>API 文档</h3><p class="api-sub">所有时间均为服务器时间；响应均为 JSON。</p><div class="apidoc">
+
+<div class="api-sec">认证</div>
+<p>除登录外，所有接口需要请求头 <code>X-API-Key: 你的密钥</code>。JSON 请求还应发送 <code>Content-Type: application/json</code>。</p>
+<p>成功响应为 JSON；失败响应格式为 <code>{"error":"错误说明"}</code>，请同时检查 HTTP 状态码。</p>
+
+<div class="api-sec">查询</div>
+
+<div class="api-ep"><span class="api-m get">GET</span><code class="api-path">/api/my/stock</code></div>
+<p>获取当前用户本轮最大可提取数量，已综合余额、活动母号库存、预留量和每母号上限。</p>
+<pre>curl -H "X-API-Key: usr-xxx" /api/my/stock
+# {"max":12}</pre>
+
+<div class="api-ep"><span class="api-m get">GET</span><code class="api-path">/api/my/keys</code></div>
+<p>获取你的全部 Key。参数: <code>?history=1</code> 包含已失效的。<code>created_at</code> 为该记录写入数据库 <code>api_keys</code> 表的时间。</p>
+<pre>curl -H "X-API-Key: usr-xxx" /api/my/keys
+# {"count":5,"active":3,"keys":[{"key":"ksk_...","status":"active","created_at":"2026-07-24 04:48:10"}]}</pre>
+
+<div class="api-ep"><span class="api-m get">GET</span><code class="api-path">/api/my/keys/created-at</code></div>
+<p>获取当前认证账号名下最早一条 Key 的数据库创建时间，用于判断账号有效期起点。接口不接收请求体，也不需要提交任何 Key。</p>
+<p>查询范围包含当前账号在 <code>api_keys</code> 表中的全部历史状态记录，并按有效的 <code>created_at</code> 取最早时间；不会返回 Key 内容。<code>key_count</code> 为历史记录总数。若账号从未有过 Key，或旧库记录没有可确认的创建时间，<code>created_at</code> 返回 <code>null</code>。</p>
+<pre>curl -H "X-API-Key: usr-xxx" /api/my/keys/created-at
+# {"created_at":"2026-07-20 04:48:10","key_count":5}
+# 无 Key 时: {"created_at":null,"key_count":0}</pre>
+
+<div class="api-ep"><span class="api-m get">GET</span><code class="api-path">/api/my/purchase-orders</code></div>
+<p>获取当前用户最近 50 条提取订单，包括请求数量、实际交付数量、来源 IP、订单 ID 和创建时间。</p>
+<pre>curl -H "X-API-Key: usr-xxx" /api/my/purchase-orders
+# [{"client_order_id":"0123456789abcdef0123456789abcdef","requested":2,"purchased":2,"created_at":"2026-07-24 04:48:10"}]</pre>
+
+<div class="api-ep"><span class="api-m get">GET</span><code class="api-path">/api/my/profile</code></div>
+<p>查看你的余额和 webhook 配置。</p>
+<pre>curl -H "X-API-Key: usr-xxx" /api/my/profile
+# {"name":"alice","quota":100,"remaining":100,"used_quota":0,"webhook_url":""}</pre>
+
+<div class="api-ep"><span class="api-m get">GET</span><code class="api-path">/api/status</code></div>
+<p>查看系统运行状态、Key 数量、库存和自动检测配置。</p>
+<pre>curl -H "X-API-Key: usr-xxx" /api/status
+# {"keys_active":10,"keys_dead":2,"keys_stock":4,"generating":false,...}</pre>
+
+<div class="api-sec">提取 Key</div>
+
+<div class="api-ep"><span class="api-m post">POST</span><code class="api-path">/api/my/purchase</code></div>
+<p>拉取新 Key 并扣除实际出 Key 数量对应的余额。</p>
+<p><code>count</code>: 请求数量。低于最小提取量会直接返回 400，不再自动放大数量；库存不足时仍按实际出 Key 数量扣费。</p>
+<p><code>client_order_id</code>: 必填。32位十六进制字符串，不区分大小写；也可放在 <code>Idempotency-Key</code> 请求头中。</p>
+<p>同一用户使用相同订单 ID 和相同 <code>count</code> 重试，会返回第一次成功时完全相同的结果且不会再次扣费；更改 <code>count</code> 会返回 HTTP 409。</p>
+<pre># 推荐：客户端生成订单 ID，超时重试时复用
+curl -X POST -H "X-API-Key: usr-xxx" -H "Content-Type: application/json" \
+  -d '{"count":5,"client_order_id":"0123456789abcdef0123456789abcdef"}' /api/my/purchase
+# {"client_order_id":"0123456789abcdef0123456789abcdef","purchased":5,"remaining":95,"keys":[{"key":"ksk_..."}]}
+
+# 也可使用请求头传入幂等键
+curl -X POST -H "X-API-Key: usr-xxx" -H "Content-Type: application/json" \
+  -H "Idempotency-Key: 0123456789abcdef0123456789abcdef" \
+  -d '{"count":5}' /api/my/purchase</pre>
+<p>响应字段：<code>client_order_id</code> 为本次订单号，<code>purchased</code> 为实际出 Key 数量，<code>remaining</code> 为剩余余额，<code>keys</code> 为本次分配的 Key。</p>
+<div class="api-codes"><span><b>400</b> 参数错误</span><span><b>403</b> 余额不足或公共库存被预留</span><span><b>404</b> 暂无可用 Key</span><span><b>409</b> 同一订单号被用于不同数量</span></div>
+
+<div class="api-sec">兑换码</div>
+
+<div class="api-ep"><span class="api-m post">POST</span><code class="api-path">/api/my/redeem</code></div>
+<p>使用兑换码充值余额，额度立即加到当前账号的余额上。每张兑换码只能使用一次。</p>
+<p><code>code</code>: 兑换码，形如 <code>KM-XXXXX-XXXXX-XXXXX</code>。大小写、空格、连字符会自动规整，可直接整段粘贴。</p>
+<pre>curl -X POST -H "X-API-Key: usr-xxx" -H "Content-Type: application/json" \
+  -d '{"code":"KM-A2B3C-D4E5F-G6H7J"}' /api/my/redeem
+# {"code":"KM-A2B3C-D4E5F-G6H7J","quota":100,"previous_quota":20,"balance":120,"created_by_name":"admin","redeemed_at":"2026-07-25 19:40:09","replayed":false}</pre>
+<p>响应字段：<code>quota</code> 为本次充值额度，<code>previous_quota</code> 为充值前余额，<code>balance</code> 为充值后余额，<code>created_by_name</code> 为该码的创建人，<code>redeemed_at</code> 为核销时间。</p>
+<p><b>幂等</b>：接口对「同一个账号 + 同一张码」是幂等的，超时重试直接原样重发即可，不会重复充值。重复提交返回 HTTP 200 且 <code>replayed</code> 为 <code>true</code>，此时 <code>quota</code>、<code>redeemed_at</code> 是首次兑换的值，<code>previous_quota</code> 与 <code>balance</code> 相等（本次未改动余额）。</p>
+<p>并发安全：同一张码被多个请求同时提交时，只有一次会真正核销，其余按上面的规则返回 <code>replayed</code> 或 409，不存在被重复使用的可能。</p>
+<pre># 重复提交同一张已兑换的码
+# {"code":"KM-A2B3C-D4E5F-G6H7J","quota":100,"previous_quota":120,"balance":120,"redeemed_at":"2026-07-25 19:40:09","replayed":true}</pre>
+<div class="api-codes"><span><b>400</b> 兑换码格式不正确</span><span><b>404</b> 兑换码不存在</span><span><b>409</b> 该码已被其他账号使用</span></div>
+
+<div class="api-sec">Webhook</div>
+
+<div class="api-ep"><span class="api-m put">PUT</span><code class="api-path">/api/my/webhook</code></div>
+<p>修改你的 webhook URL。支持 <code>http://</code> 和 <code>https://</code>；最多安全跟随 3 次重定向，并在每次跳转前重新校验目标地址。</p>
+<pre>curl -X PUT -H "X-API-Key: usr-xxx" -H "Content-Type: application/json" \
+  -d '{"webhook_url":"http://your-server/hook"}' /api/my/webhook</pre>
+
+<div class="api-ep"><span class="api-m post">POST</span><code class="api-path">/api/my/webhook/test</code></div>
+<p>向当前用户已保存的 Webhook URL 推送一条测试消息。</p>
+<pre>curl -X POST -H "X-API-Key: usr-xxx" /api/my/webhook/test
+# {"ok":"true"}</pre>
+
+<div class="api-ep"><span class="api-m hook">EVENT</span><code class="api-path">Webhook 回调格式</code></div>
+<p>系统会 POST JSON 到你的 webhook URL:</p>
+<pre># 新 Key 就绪
+{"event":"new_keys_available","event_id":"32位ID","purchase_order_id":"32位ID","message":"新一轮 10 个 Key 已就绪","new_keys":10}
+# 自动提取程序必须把 purchase_order_id 原样作为 client_order_id；Webhook 重试时该值不变。
+
+# 全部 Key 失效
+{"event":"all_keys_dead","event_id":"32位ID","message":"本轮全部 5 个 Key 已失效","dead":5}</pre>
+
+</div><div class="mo-a"><button class="btn bg" onclick="hideMo('apiDocMo')">关闭</button></div></div></div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+let K='',U=null,uvTimer=null;
+const $=id=>document.getElementById(id);
+function toast(m,d=2500){const e=$('toast');e.textContent=m;e.classList.add('show');setTimeout(()=>e.classList.remove('show'),d)}
+function showMo(id){$(id).classList.add('show')}
+function hideMo(id){$(id).classList.remove('show')}
+function mask(s,n=8){return s?(s.length>n?s.slice(0,n)+'...':s):'-'}
+function badge(s){const c={active:'b-active',dead:'b-dead',revoked:'b-unknown',unknown:'b-unknown',duplicate:'b-unknown',exhausted:'b-exhausted',error:'b-dead',running:'b-unknown',done:'b-active',sold:'b-exhausted'};const label=({active:'存活',dead:'已死',revoked:'已吊销',unknown:'未知',duplicate:'重复隔离',exhausted:'已耗尽',error:'错误',running:'运行中',done:'完成',sold:'已出库'}[s]||s);return'<span class="badge '+(c[s]||'b-unknown')+'">'+esc(label)+'</span>'}
+function cp(t){navigator.clipboard.writeText(t).then(()=>toast('已复制'))}
+function esc(s){if(s==null)return'';return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;')}
+function fmtUp(s){const h=Math.floor(s/3600),m=Math.floor(s%3600/60);return h>0?h+'小时'+m+'分钟':m+'分钟'}
+
+async function api(method,path,body){
+  const o={method,headers:{'Content-Type':'application/json'}};
+  if(K)o.headers['X-API-Key']=K;
+  if(body)o.body=JSON.stringify(body);
+  const r=await fetch(path,o);const d=await r.json();
+  if(!r.ok)throw new Error(d.error||'HTTP '+r.status);return d;
+}
+
+// ── Auth ──
+async function login(){
+  const k=$('lk').value.trim();if(!k)return;
+  try{
+    const u=await api('POST','/api/login',{key:k});K=k;U=u;localStorage.setItem('km_k',k);
+    $('L').style.display='none';
+    if(u.is_admin){showAdmin(u)}else{showUser(u)}
+  }catch(e){$('le').textContent=e.message}
+}
+function logout(){stopLiveLog();K='';U=null;localStorage.removeItem('km_k');clearInterval(uvTimer);
+  $('L').style.display='';$('UV').style.display='none';$('AV').style.display='none';$('lk').value='';$('le').textContent=''}
+
+// ── User View ──
+function showUser(u){
+  $('UV').style.display='block';$('AV').style.display='none';
+  $('uv-name').textContent=u.name;
+  $('uv-s-quota').textContent=u.max_quota;
+  $('m-my-webhook').value=u.webhook_url||'';
+  refreshUserStatus();
+  refreshStock();
+  refreshBurnRate();
+  // 订单和开号记录都挪进弹窗了，按需拉取即可，不必每 15 秒轮询。
+  uvTimer=setInterval(()=>{refreshUserStatus();refreshStock();refreshBurnRate()},15000);
+}
+// 自己名下的 Key 每分钟烧多少点。数字来自额度监控的滚动窗口，
+// 没有活跃 Key 时显示「-」而不是 0——0 会被误读成「一直没在用」。
+// 卡面上放单 Key 平均值：合计会随手里 Key 的数量一起涨，看不出「烧得快不快」，
+// 而平均值可以直接和封禁阈值（同样是每 Key 每分钟）对照。合计放到悬停里。
+async function refreshBurnRate(){
+  try{
+    const r=await api('GET','/api/usage/summary');
+    const el=$('uv-s-burn'),card=$('uv-burn-card');
+    if(!el)return;
+    el.textContent=r.active_keys>0?r.avg_per_key:'-';
+    if(card)card.title=r.active_keys>0
+      ? '你有 '+r.active_keys+' 个 Key 在跑；合计 '+r.per_min+' 点/分钟，单 Key 平均 '+r.avg_per_key+' 点/分钟'
+      : '你当前没有正在消耗的 Key';
+  }catch(e){}
+}
+async function saveMyWebhook(){try{await api('PUT','/api/my/webhook',{webhook_url:$('m-my-webhook').value.trim()});toast('Webhook 已保存');hideMo('webhookMo')}catch(e){toast(e.message)}}
+async function testMyWebhook(){try{await api('POST','/api/my/webhook/test');toast('Webhook 测试成功')}catch(e){toast('测试失败: '+e.message)}}
+async function refreshStock(){
+  try{const r=await api('GET','/api/my/stock');if($('m-buy-max'))$('m-buy-max').textContent=r.max;const lim=$('m-buy-limits');if(lim){const parts=[];if(r.min)parts.push('单次最少 '+r.min);if(r.max_purchase)parts.push('每母号上限 '+r.max_purchase);if(r.reserved)parts.push('为你预留 '+r.reserved);if(r.quota!=null)parts.push('余额 '+r.quota);lim.textContent=parts.join(' · ')}const inp=$('m-buy-cnt');if(inp){if(r.min){inp.min=r.min;if((parseInt(inp.value)||0)<r.min)inp.value=r.min}if(r.max>0){inp.max=r.max;if((parseInt(inp.value)||0)>r.max)inp.value=r.max}}}catch(e){}
+}
+async function loadMyOrders(){
+  try{const l=await api('GET','/api/my/purchase-orders');$('uv-orders-body').innerHTML=l.length?l.map(o=>'<tr><td>'+esc(o.created_at)+'</td><td>'+o.requested+'</td><td>'+o.purchased+'</td><td>'+esc(o.ip||'-')+'</td><td class="order-id">'+esc(o.client_order_id)+'</td></tr>').join(''):'<tr><td colspan="5" class="empty">暂无订单</td></tr>'}catch(e){}
+}
+function openOrdersMo(){showMo('ordersMo');loadMyOrders()}
+
+// 最近开号：用户关心的是「多久补一次货」，所以把平均间隔算出来放在最上面。
+function openGenMo(){
+  showMo('genMoUser');
+  $('uv-gen-summary').textContent='加载中...';
+  $('uv-gen-body').innerHTML='<tr><td colspan="3" class="empty">加载中...</td></tr>';
+  loadMyGenLogs();
+}
+async function loadMyGenLogs(){
+  try{
+    const r=await api('GET','/api/my/gen-logs');
+    const l=r.items||[];
+    const total=l.reduce((s,g)=>s+(+g.count||0),0);
+    const gap=r.avg_interval_min;
+    $('uv-gen-summary').innerHTML=l.length
+      ? '<div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px">'
+        +'<span>平均间隔 <b style="color:#4f46e5;font-size:16px">'+(gap>0?fmtGap(gap):'-')+'</b></span>'
+        +'<span style="color:#888">最近 '+l.length+' 次 · 共开 '+total+' 个</span></div>'
+      : '<span style="color:#888">还没有开号记录</span>';
+    $('uv-gen-body').innerHTML=l.length
+      ? l.map(g=>'<tr><td style="white-space:nowrap">'+esc(g.created_at)+'</td><td>'+g.count+'</td><td>'+badge(g.status)+'</td></tr>').join('')
+      : '<tr><td colspan="3" class="empty">暂无记录</td></tr>';
+  }catch(e){
+    $('uv-gen-summary').innerHTML='<span style="color:#ef4444">'+esc(e.message)+'</span>';
+    $('uv-gen-body').innerHTML='<tr><td colspan="3" class="empty">-</td></tr>';
+  }
+}
+function fmtGap(min){if(min>=1440)return (min/1440).toFixed(1)+' 天';if(min>=60)return (min/60).toFixed(1)+' 小时';return Math.round(min)+' 分钟'}
+
+function openBuyMo(){$('m-buy-result').style.display='none';$('m-buy-result').innerHTML='';$('m-buy-btn').style.display='';_lastBuyKeys=[];loadPendingOrder();if(_pendingBuyCount)$('m-buy-cnt').value=_pendingBuyCount;showMo('buyMo');refreshStock()}
+var _lastBuyKeys=[];
+var _pendingBuyOrder='';
+var _pendingBuyCount=0;
+var _buying=false;
+function newOrderID(){const b=new Uint8Array(16);crypto.getRandomValues(b);return Array.from(b,x=>x.toString(16).padStart(2,'0')).join('')}
+function pendingOrderKey(){return'km_pending_purchase_'+K}
+function loadPendingOrder(){try{const p=JSON.parse(localStorage.getItem(pendingOrderKey())||'null');if(p&&p.id&&p.count){_pendingBuyOrder=p.id;_pendingBuyCount=p.count}}catch(e){}}
+function savePendingOrder(){localStorage.setItem(pendingOrderKey(),JSON.stringify({id:_pendingBuyOrder,count:_pendingBuyCount}))}
+function clearPendingOrder(){localStorage.removeItem(pendingOrderKey());_pendingBuyOrder='';_pendingBuyCount=0}
+async function doBuy(){
+  if(_buying)return;
+  const mx=parseInt($('m-buy-max').textContent);if(mx<=0)return toast('本轮没有可提取的配额');
+  const cnt=parseInt($('m-buy-cnt').value);if(!cnt||cnt<1)return toast('请输入数量');
+  if(!_pendingBuyOrder)loadPendingOrder();
+  if(!_pendingBuyOrder||_pendingBuyCount!==cnt){_pendingBuyOrder=newOrderID();_pendingBuyCount=cnt;savePendingOrder()}
+  _buying=true;const btn=$('m-buy-btn');btn.disabled=true;btn.textContent='提取中...';
+  try{
+    const r=await api('POST','/api/my/purchase',{count:cnt,client_order_id:_pendingBuyOrder});
+    clearPendingOrder();
+    _lastBuyKeys=r.keys.map(k=>k.key);
+    let html='<div style="border:1px solid #22c55e;border-radius:10px;padding:12px;font-size:13px">';
+    html+='<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px"><span style="color:#22c55e;font-weight:700">成功提取 '+r.purchased+' 个，余额 '+r.remaining+'</span><button class="btn sm bp" onclick="cpAll()">一键复制全部</button></div>';
+    if(r.purchased<cnt){html+='<div style="color:#f59e0b;font-size:12px;margin-bottom:8px">你请求 '+cnt+' 个，实际出库 '+r.purchased+' 个（受库存 / 每母号上限 / 预留限制），仅按实际出库的 '+r.purchased+' 个扣费。</div>'}
+    html+='<div style="max-height:180px;overflow:auto;font-size:11px;font-family:monospace;line-height:1.8;word-break:break-all;opacity:.85">';
+    r.keys.forEach(k=>{html+=esc(k.key)+'<br>'});
+    html+='</div></div>';
+    $('m-buy-result').innerHTML=html;$('m-buy-result').style.display='block';
+    btn.style.display='none';
+    refreshStock();refreshUserStatus();loadMyOrders();
+    const prof=await api('GET','/api/my/profile');$('uv-s-quota').textContent=prof.quota;
+  }catch(e){toast(e.message)}finally{_buying=false;btn.disabled=false;btn.textContent='提取'}
+}
+function cpAll(){if(!_lastBuyKeys.length)return;navigator.clipboard.writeText(_lastBuyKeys.join('\n'));toast('已复制 '+_lastBuyKeys.length+' 个 Key')}
+
+// ── 兑换码 (用户端) ──
+function openRedeemMo(){$('m-redeem-result').style.display='none';$('m-redeem-result').innerHTML='';$('m-redeem-code').value='';showMo('redeemMo')}
+var _redeeming=false;
+async function doRedeem(){
+  if(_redeeming)return;
+  const code=$('m-redeem-code').value.trim();if(!code)return toast('请输入兑换码');
+  _redeeming=true;const btn=$('m-redeem-btn');btn.disabled=true;btn.textContent='兑换中...';
+  try{
+    const r=await api('POST','/api/my/redeem',{code});
+    // replayed=true 表示这张码你之前已经兑换过（重试 / 双击 / 并发重发），
+    // 服务端幂等返回首次结果，本次没有再加额度，要如实告诉用户。
+    if(r.replayed){
+      $('m-redeem-result').innerHTML='<div style="border:1px solid #f59e0b;border-radius:10px;padding:12px;font-size:13px;color:#f59e0b;font-weight:600">这张兑换码你已经兑换过了<br><span style="color:#888;font-weight:400">首次兑换于 '+esc(r.redeemed_at||'-')+'，当时 +'+r.quota+' 额度；本次未重复充值，当前余额 '+r.balance+'</span></div>';
+      toast('该兑换码你已经兑换过，未重复充值');
+    }else{
+      $('m-redeem-result').innerHTML='<div style="border:1px solid #22c55e;border-radius:10px;padding:12px;font-size:13px;color:#22c55e;font-weight:600">兑换成功，+'+r.quota+' 额度<br><span style="color:#888;font-weight:400">余额 '+r.previous_quota+' → '+r.balance+'</span></div>';
+      toast('兑换成功，+'+r.quota+' 额度');
+    }
+    $('m-redeem-result').style.display='block';
+    $('m-redeem-code').value='';
+    $('uv-s-quota').textContent=r.balance;
+    refreshStock();
+  }catch(e){toast(e.message)}finally{_redeeming=false;btn.disabled=false;btn.textContent='兑换'}
+}
+async function refreshUserStatus(){
+  try{
+    const s=await api('GET','/api/status');
+    $('uv-alive').textContent=s.keys_active;
+    $('uv-s-stock').textContent=s.keys_stock;$('uv-s-total').textContent=s.keys_total;
+    $('uv-uptime').textContent='已运行 '+fmtUp(s.uptime_seconds)+' — 启动于 '+s.started_at;
+    const ring=$('uv-ring');
+    if(s.generating){ring.className='status-ring generating';$('uv-alive').className='big y';$('uv-label').textContent='正在开号中，请稍候...';$('uv-dot').style.background='#f59e0b'}
+    else if(s.keys_active>0){ring.className='status-ring ok';$('uv-alive').className='big g';$('uv-label').textContent='系统运行正常';$('uv-dot').style.background='#22c55e'}
+    else if(s.keys_total>0){ring.className='status-ring dead';$('uv-alive').className='big r';$('uv-label').textContent='全部 Key 已失效，等待自动补充...';$('uv-dot').style.background='#ef4444'}
+    else{ring.className='status-ring';$('uv-alive').className='big b';$('uv-label').textContent='暂无 Key';$('uv-dot').style.background='#6b7280'}
+    $('uv-f-check').className='ind '+(s.auto_check?'on':'off');
+    $('uv-f-gen').className='ind '+(s.auto_generate?'on':'off');
+    $('uv-f-interval').textContent='间隔 '+s.check_interval+' 秒';
+  }catch(e){}
+}
+
+// ── Key Dialog ──
+let _cachedActiveKeys=[];
+function showKeyDialog(){$('keyDlg').classList.add('show');$('kd-hist').checked=false;loadMyKeys()}
+function hideKeyDlg(){$('keyDlg').classList.remove('show')}
+async function loadMyKeys(){
+  const hist=$('kd-hist').checked?'1':'0';
+  try{
+    const d=await api('GET','/api/my/keys?history='+hist);
+    _cachedActiveKeys=d.keys.filter(k=>k.status==='active').map(k=>k.key);
+    $('kd-sub').textContent=d.active+' 个可用 / 共 '+d.count+' 个';
+    if(!d.keys.length){$('kd-list').innerHTML='<div class="kd-empty">暂无分配的 Key</div>';return}
+    $('kd-list').innerHTML=d.keys.map(k=>{
+      const isDead=k.status==='dead';
+      return '<div class="kd-key'+(isDead?' dead-key':'')+'"><div class="kv">'+esc(k.key)+'</div><div class="km">'
+        +(k.account?'<span>账号: '+esc(k.account)+'</span>':'')
+        +(k.password?'<span>密码: '+esc(k.password)+'</span>':'')
+        +'<span>'+({active:'存活',dead:'已失效'}[k.status]||esc(k.status))+'</span>'
+        +'<span class="copy-btn" data-action="copy" data-value="'+esc(k.key)+'">复制 Key</span>'
+        +'</div></div>'
+    }).join('');
+  }catch(e){toast(e.message)}
+}
+async function copyAllActive(){
+  if(!_cachedActiveKeys.length){
+    try{const d=await api('GET','/api/my/keys');_cachedActiveKeys=d.keys.filter(k=>k.status==='active').map(k=>k.key)}catch(e){return toast(e.message)}
+  }
+  if(!_cachedActiveKeys.length)return toast('暂无可用 Key');
+  navigator.clipboard.writeText(_cachedActiveKeys.join('\n')).then(()=>toast('已复制 '+_cachedActiveKeys.length+' 个 Key'));
+}
+
+// ── Admin View ──
+function showAdmin(u){$('AV').style.display='block';$('UV').style.display='none';$('un').textContent=u.name;$('ur').textContent='管理员';loadDash()}
+function go(p){if(p!=='dash')stopLiveLog();document.querySelectorAll('.page').forEach(e=>e.classList.remove('on'));document.querySelectorAll('#nav a').forEach(a=>a.classList.remove('on'));$('p-'+p).classList.add('on');const a=document.querySelector('[data-p="'+p+'"]');if(a)a.classList.add('on');({dash:loadDash,pool:loadPool,users:loadUsers,keys:loadKeys,redeem:loadRedeem,set:loadSets,logs:loadLogs})[p]?.()}
+let _liveAbort=null,_liveRetry=null;
+async function startLiveLog(){
+  stopLiveLog();
+  const ctl=new AbortController();_liveAbort=ctl;
+  const el=$('live-console'),st=$('live-status');
+  try{
+    const r=await fetch('/api/live-log',{headers:{'X-API-Key':K},signal:ctl.signal,cache:'no-store'});
+    if(!r.ok||!r.body)throw new Error('HTTP '+r.status);
+    st.textContent='● 已连接';
+    const reader=r.body.getReader(),dec=new TextDecoder();let buf='';
+    while(true){const x=await reader.read();if(x.done)break;buf+=dec.decode(x.value,{stream:true});let pos;while((pos=buf.indexOf('\n\n'))>=0){const block=buf.slice(0,pos);buf=buf.slice(pos+2);const data=block.split('\n').filter(v=>v.startsWith('data:')).map(v=>v.slice(5).trimStart()).join('\n');if(data){const line=document.createElement('div');line.textContent=data;el.appendChild(line);if(el.children.length>300)el.removeChild(el.firstChild);el.scrollTop=el.scrollHeight}}}
+  }catch(e){if(e.name!=='AbortError')st.textContent='● 已断开'}
+  if(_liveAbort===ctl&&!ctl.signal.aborted){_liveRetry=setTimeout(startLiveLog,3000)}
+}
+function stopLiveLog(){if(_liveRetry){clearTimeout(_liveRetry);_liveRetry=null}if(_liveAbort){_liveAbort.abort();_liveAbort=null}$('live-status').textContent=''}
+async function loadDash(){try{const d=await api('GET','/api/dashboard');$('d-a').textContent=d.keys_active;$('d-d').textContent=d.keys_dead;$('d-t').textContent=d.keys_total;$('d-p').textContent=d.pool_active+'/'+d.pool_total;$('d-u').textContent=d.user_count;startLiveLog();const r=await api('GET','/api/gen-logs?page=1&page_size=5');const recent=r.items||[];$('tb-dash-log').innerHTML=recent.length?recent.map(g=>'<tr><td style="white-space:nowrap">'+esc(g.created_at)+'</td><td>'+g.count+'</td><td>'+badge(g.status)+'</td><td style="max-width:400px"><div style="white-space:pre-wrap;font-size:11px;max-height:60px;overflow:hidden">'+esc((g.preview||'-').substring(0,150))+'</div></td></tr>').join(''):'<tr><td colspan="4" class="empty">暂无日志</td></tr>'}catch(e){toast(e.message)}}
+function parseQuotaBadge(qi){try{if(!qi)return'<span style="color:#888">未检测</span>';const q=JSON.parse(qi);if(!q||!q.length)return'<span style="color:#888">未检测</span>';const first=q[0];const title='Applied='+esc(first.applied_value)+' Default='+esc(first.default_value);if(first.has_kiro_access)return'<span class="badge b-active" title="'+title+'">有权限</span>';return'<span class="badge b-dead" title="'+title+'">无权限</span>'}catch(e){return'<span style="color:#888">未检测</span>'}}
+// 母号的模型 JSON 线上有 540KB，列表只带数量，点开时按 id 单取。
+function modelsBadge(count,id){const n=Number(count)||0;if(!n)return'<span style="color:#888">-</span>';return'<span style="color:#818cf8;cursor:pointer;font-size:12px" data-action="show-models" data-id="'+esc(id)+'" title="点击查看模型详情">'+n+' 个模型</span>'}
+function fmtTokens(n){const v=Number(n);if(!Number.isFinite(v)||v<=0)return'?';if(v>=1000000)return(v/1000000)+'M';if(v>=1000)return(v/1000)+'K';return String(v)}
+async function showModels(id){$('m-meta-title').textContent='可用模型';$('m-meta-content').innerHTML='<div style="padding:20px;color:#888">加载中...</div>';showMo('metaMo');let raw='';try{const r=await api('GET','/api/pool/'+id+'/models');raw=r.metadata||''}catch(e){$('m-meta-content').innerHTML='<div style="padding:20px;color:#ef4444">'+esc(e.message)+'</div>';return}try{const arr=JSON.parse(raw);if(!Array.isArray(arr)){$('m-meta-title').textContent='详情';$('m-meta-content').innerHTML='<pre class="meta-pre">'+esc(JSON.stringify(arr,null,2))+'</pre>';return}$('m-meta-title').textContent='可用模型 ('+arr.length+')';$('m-meta-content').innerHTML='<div class="mdl-grid">'+arr.map(m=>{const tl=m.tokenLimits||{};const tags=['<span class="mc-tag rate">'+esc(Number.isFinite(Number(m.rateMultiplier))?Number(m.rateMultiplier):'?')+'x</span>','<span class="mc-tag input">IN '+fmtTokens(tl.maxInputTokens)+'</span>','<span class="mc-tag output">OUT '+fmtTokens(tl.maxOutputTokens)+'</span>'];if(m.promptCaching&&m.promptCaching.supportsPromptCaching)tags.push('<span class="mc-tag cache">Cache</span>');return'<div class="mdl-card"><div class="mc-name">'+esc(m.modelName||m.modelId)+'</div><div class="mc-id">'+esc(m.modelId)+'</div><div class="mc-stats">'+tags.join('')+'</div></div>'}).join('')+'</div>'}catch(e){$('m-meta-title').textContent='详情';$('m-meta-content').innerHTML='<pre class="meta-pre">'+esc(raw)+'</pre>'}}
+// 开号模式挂在母号上：Group 模式建一个组统一发订阅；用户单独分配则给每个用户
+// 各发一次，能分到订阅位置的才留下。点一下就在两种模式之间切换。
+function genModeCell(p){const user=p.gen_mode==='user';const label=user?'用户单独':'Group';const color=user?'#f59e0b':'#818cf8';
+  return'<span style="color:'+color+';cursor:pointer;font-size:12px" data-action="toggle-mode" data-id="'+esc(p.id)+'" data-mode="'+(user?'group':'user')+'" title="点击切换为'+(user?'Group 统一订阅':'用户单独分配')+'">'+label+'</span>'}
+// 超刷（overage）：开号流程里本来就会开，这个按钮是给已经开过号的老母号补一刀。
+// UpdateProfile 要的 profile / instance 信息由后端用 AK/SK 现查，不依赖库里存过什么。
+async function enableOverage(id){if(!confirm('给该母号的 Kiro profile 开启超刷？'))return;try{toast('正在开启超刷...');const r=await api('POST','/api/pool/'+id+'/overage',{enabled:true});toast('超刷已开启'+(r.profile_arn?'（'+r.profile_arn.split('/').pop()+'）':''))}catch(e){toast(e.message)}}
+async function togPoolMode(id,mode){try{await api('PATCH','/api/pool/'+id,{gen_mode:mode});toast('开号模式已切换为 '+(mode==='user'?'用户单独分配':'Group 统一订阅'));invalidatePoolCache();loadPool()}catch(e){toast(e.message)}}
+async function loadPool(){try{const r=await api('GET','/api/pool'+qs('pool'));const l=applyPage('pool',r);$('tb-pool').innerHTML=l.length?l.map((p,i)=>'<tr'+(p.status!=='active'?' style="opacity:0.5"':'')+'><td style="text-align:center;color:#888">'+((_pg.pool.page-1)*_pg.pool.size+i+1)+'</td><td class="mono">'+esc(mask(p.access_key,12))+' <span class="cp" data-action="copy" data-value="'+esc(p.access_key)+'">复制</span></td><td class="mono">'+esc(mask(p.secret_key,6))+' <span class="cp" data-action="copy" data-value="'+esc(p.secret_key)+'">复制</span></td><td>'+esc(p.region)+'</td><td>'+badge(p.status)+'</td><td>'+genModeCell(p)+'</td><td>'+parseQuotaBadge(p.quota_info)+'</td><td>'+modelsBadge(p.model_count,p.id)+'</td><td>'+esc(p.note||'-')+'</td><td><button class="btn sm bs" data-action="show-gen-pool" data-id="'+esc(p.id)+'" data-ak="'+esc(mask(p.access_key,12))+'">开号</button> <button class="btn sm bp" data-action="check-quota" data-id="'+esc(p.id)+'" title="配额">配额</button> <button class="btn sm bw" data-action="enable-overage" data-id="'+esc(p.id)+'" title="单独给该母号的 Kiro profile 开启超刷">超</button> <button class="btn sm bp" data-action="show-metrics" data-id="'+esc(p.id)+'" title="用量">用量</button> '+(p.status==='exhausted'?'<button class="btn sm bg" disabled>已耗尽</button> ':'<button class="btn sm bg" data-action="toggle-pool" data-id="'+esc(p.id)+'" data-status="'+(p.status==='active'?'disabled':'active')+'">'+(p.status==='active'?'禁用':'启用')+'</button> ')+'<button class="btn sm bd" data-action="delete-pool" data-id="'+esc(p.id)+'">删</button></td></tr>').join(''):'<tr><td colspan="10" class="empty">暂无</td></tr>';renderPager('pool')}catch(e){toast(e.message)}}
+async function addPool(){const ids=[];const b=$('m-batch').value.trim();const mode=($('m-mode')&&$('m-mode').value)||'group';if(b){try{const r=await api('POST','/api/pool',{batch:b,gen_mode:mode});toast('导入 '+r.imported);if(r.ids)ids.push(...r.ids)}catch(e){toast(e.message)}}else{const ak=$('m-ak').value.trim(),sk=$('m-sk').value.trim();if(!ak||!sk)return toast('填写 AK/SK');try{const r=await api('POST','/api/pool',{access_key:ak,secret_key:sk,region:$('m-rg').value.trim()||'us-east-1',note:$('m-nt').value.trim(),gen_mode:mode});toast('已添加');if(r.id)ids.push(r.id)}catch(e){toast(e.message)}}hideMo('poolMo');$('m-ak').value='';$('m-sk').value='';$('m-nt').value='';$('m-batch').value='';if($('m-mode'))$('m-mode').value='group';if(ids.length){toast('正在自动检查 '+ids.length+' 个配额...');let ok=0,fail=0;for(const id of ids){try{const r=await checkQuotaSilent(id);if(r.has_access)ok++;else fail++}catch(e){fail++}}toast('配额检查完成: '+ok+' 有权限, '+fail+' 无权限')}invalidatePoolCache();loadPool()}
+async function togPool(id,s){try{await api('PATCH','/api/pool/'+id,{status:s});invalidatePoolCache();loadPool()}catch(e){toast(e.message)}}
+async function delPool(id){if(!confirm('确定？'))return;try{await api('DELETE','/api/pool/'+id);invalidatePoolCache();loadPool()}catch(e){toast(e.message)}}
+async function showMetrics(id){try{toast('正在查询用量...');const r=await api('GET','/api/pool/'+id+'/metrics');const ms=Array.isArray(r.metrics)?r.metrics:[];const byClient=ms.filter(m=>m.dimensions&&m.dimensions.kiroClientType);const bySub=ms.filter(m=>m.dimensions&&m.dimensions.kiroSubscriptionType);let totalCredits=0,totalUsers=0;byClient.forEach(m=>{totalCredits+=Number(m.kiroEnterpriseMetrics?.totalCredits)||0;totalUsers+=Number(m.kiroEnterpriseMetrics?.activeUserCount)||0});let html='<div style="display:grid;gap:14px">';html+='<div style="display:flex;gap:12px"><div class="mdl-card" style="flex:1;text-align:center"><div class="mc-name" style="font-size:24px;color:#818cf8">'+totalCredits.toFixed(1)+'</div><div class="mc-id">总 Credits</div></div><div class="mdl-card" style="flex:1;text-align:center"><div class="mc-name" style="font-size:24px;color:#22c55e">'+totalUsers+'</div><div class="mc-id">活跃用户</div></div></div>';if(byClient.length){html+='<div class="mdl-card"><div class="mc-name" style="margin-bottom:8px">按客户端</div><div style="display:flex;gap:8px;flex-wrap:wrap">';byClient.forEach(m=>{const t=String(m.dimensions.kiroClientType||'?');const c=Number(m.kiroEnterpriseMetrics?.totalCredits)||0;const u=Number(m.kiroEnterpriseMetrics?.activeUserCount)||0;const colors={CLI:'rate',IDE:'input',WEB:'output'};html+='<div style="display:flex;gap:6px;align-items:center"><span class="mc-tag '+(colors[t]||'cache')+'">'+esc(t)+'</span><span style="font-size:12px">'+c.toFixed(1)+' credits / '+u+' 人</span></div>'});html+='</div></div>'}if(bySub.length){html+='<div class="mdl-card"><div class="mc-name" style="margin-bottom:8px">按订阅档位</div><div style="display:flex;gap:8px;flex-wrap:wrap">';bySub.forEach(m=>{const t=String(m.dimensions.kiroSubscriptionType||'?');const c=Number(m.kiroEnterpriseMetrics?.totalCredits)||0;const u=Number(m.kiroEnterpriseMetrics?.activeUserCount)||0;const isActive=c>0;html+='<div style="display:flex;gap:6px;align-items:center;opacity:'+(isActive?'1':'0.4')+'"><span class="mc-tag '+(isActive?'rate':'origin')+'">'+esc(t)+'</span><span style="font-size:12px">'+c.toFixed(1)+' / '+u+' 人</span></div>'});html+='</div></div>'}if(ms.length){const ts=Number(ms[0].timestamp);if(Number.isFinite(ts))html+='<div style="font-size:11px;color:#94a3b8;text-align:right">数据时间: '+esc(new Date(ts*1000).toLocaleString())+'</div>'}html+='</div>';$('m-meta-title').textContent='用量统计';$('m-meta-content').innerHTML=html;showMo('metaMo')}catch(e){toast(e.message)}}
+async function checkQuotaSilent(id){const r=await api('POST','/api/pool/'+id+'/quota');return r}
+async function checkQuota(id){try{toast('正在查询配额...');const r=await checkQuotaSilent(id);if(r.has_access){toast('有 Kiro 权限 (Applied='+r.quotas[0].applied_value+', Default='+r.quotas[0].default_value+')')}else{toast('无 Kiro 权限 (Applied='+r.quotas[0].applied_value+', Default='+r.quotas[0].default_value+')')}loadPool()}catch(e){toast(e.message)}}
+// 全体汇总由服务端整表算。分页之后「把当前页加一加」的表尾合计不再成立——
+// 一页只有 20 行，加出来的数会被当成全体，属于误导。
+async function loadUserTotals(){
+  try{
+    const t=await api('GET','/api/users/stats');
+    $('us-users').textContent=t.users;
+    $('us-balance').textContent=t.balance;
+    $('us-used').textContent=t.used_quota;
+    $('us-reserved').textContent=t.reserved;
+    $('us-withbal').textContent=t.with_balance+' / '+t.reservers;
+  }catch(e){}
+}
+async function loadUsers(){try{const r=await api('GET','/api/users'+qs('user'));const l=applyPage('user',r);$('tb-user').innerHTML=l.length?l.map(u=>'<tr><td>'+esc(u.name)+'</td><td class="mono">'+esc(mask(u.secret_key,12))+' <span class="cp" data-action="copy" data-value="'+esc(u.secret_key)+'">复制</span></td><td>'+u.min_purchase+'</td><td>'+u.max_purchase+'</td><td>'+u.max_quota+'</td><td>'+(u.used_quota||0)+'</td><td>'+(u.reserved>0?'<span style="color:#818cf8;font-weight:600">'+u.reserved+'</span>':'-')+'</td><td title="'+esc(u.webhook_url)+'">'+esc(mask(u.webhook_url,20))+(u.webhook_url?' <button class="btn sm bs" data-action="test-webhook" data-id="'+esc(u.id)+'" data-name="'+esc(u.name)+'">测试</button>':'')+'</td><td>'+(u.is_admin?'<span class="badge b-active">管理员</span>':'-')+'</td><td>'+(u.is_admin?'':'<button class="btn sm bg" data-action="edit-user" data-id="'+esc(u.id)+'" data-min="'+u.min_purchase+'" data-max="'+u.max_purchase+'" data-quota="'+u.max_quota+'" data-reserved="'+(u.reserved||0)+'" data-webhook="'+esc(u.webhook_url)+'">编辑</button> <button class="btn sm bd" data-action="delete-user" data-id="'+esc(u.id)+'">删</button>')+'</td></tr>').join(''):'<tr><td colspan="10" class="empty">暂无</td></tr>';renderPager('user');loadUserTotals()}catch(e){toast(e.message)}}
+async function testUserWebhook(id,name){try{await api('POST','/api/users/'+id+'/webhook/test');toast(name+' Webhook 测试成功')}catch(e){toast('Webhook 测试失败: '+e.message)}}
+async function addUser(){const n=$('m-un').value.trim();if(!n)return toast('填写用户名');try{const u=await api('POST','/api/users',{name:n,min_purchase:+$('m-umin').value,max_purchase:+$('m-umax').value,max_quota:+$('m-uq').value,reserved:+$('m-urv').value,webhook_url:$('m-uwh').value.trim()});toast('密钥: '+u.secret_key);hideMo('userMo');$('m-un').value='';loadUsers()}catch(e){toast(e.message)}}
+var _editOriginalQuota=0;
+function showEdit(id,mn,mx,q,rv,wh){_editOriginalQuota=Number(q);$('m-eid').value=id;$('m-emin').value=mn;$('m-emax').value=mx;$('m-eq').value=q;$('m-erv').value=rv;$('m-ewh').value=wh;showMo('editMo')}
+async function editUser(){try{await api('PUT','/api/users/'+$('m-eid').value,{min_purchase:+$('m-emin').value,max_purchase:+$('m-emax').value,max_quota:+$('m-eq').value,expected_max_quota:_editOriginalQuota,reserved:+$('m-erv').value,webhook_url:$('m-ewh').value.trim()});toast('已保存');hideMo('editMo');loadUsers()}catch(e){toast(e.message);if(e.message.includes('余额已发生变化'))loadUsers()}}
+async function delUser(id){if(!confirm('确定？'))return;try{await api('DELETE','/api/users/'+id);loadUsers()}catch(e){toast(e.message)}}
+
+// ── 统一分页 ────────────────────────────────────────────────────
+// 所有管理端列表都走服务端分页：浏览器每页只拿几十 KB，不再把整表拉回来
+// 自己切片。_pg 存每张表的分页状态，pagerHTML 渲染页码条。
+const PAGE_SIZE = 20;
+const _pg = {
+  keys:   {page:1, size:PAGE_SIZE, total:0, pages:1},
+  pool:   {page:1, size:PAGE_SIZE, total:0, pages:1},
+  user:   {page:1, size:PAGE_SIZE, total:0, pages:1},
+  redeem: {page:1, size:PAGE_SIZE, total:0, pages:1},
+  syslog: {page:1, size:PAGE_SIZE, total:0, pages:1},
+  orders: {page:1, size:PAGE_SIZE, total:0, pages:1},
+  genlog: {page:1, size:PAGE_SIZE, total:0, pages:1},
+  whlog:  {page:1, size:PAGE_SIZE, total:0, pages:1},
+};
+const _pgLoader = {
+  keys:()=>loadKeys(), pool:()=>loadPool(), user:()=>loadUsers(),
+  redeem:()=>loadRedeem(), syslog:()=>loadSysLogs(),
+  orders:()=>loadOrders(), genlog:()=>loadGenLogs(), whlog:()=>loadWebhookLogs(),
+};
+// applyPage 把接口返回的分页元信息写回状态；页码越界时回退到最后一页。
+function applyPage(name, resp){
+  const st=_pg[name];
+  st.total=resp.total||0;
+  st.pages=Math.max(1, resp.pages||1);
+  if(st.page>st.pages)st.page=st.pages;
+  return resp.items||[];
+}
+function qs(name, extra){
+  const st=_pg[name];
+  const parts=['page='+st.page,'page_size='+st.size];
+  for(const k in (extra||{})){const v=extra[k];if(v!==''&&v!=null)parts.push(k+'='+encodeURIComponent(v))}
+  return '?'+parts.join('&');
+}
+function renderPager(name){
+  const st=_pg[name], el=$(name+'-pager');
+  if(!el)return;
+  let h='<span class="pg-info">共 '+st.total+' 条</span>';
+  if(st.pages>1){
+    if(st.page>1)h+=' <button class="btn sm bs" onclick="goPage(\''+name+'\',1)">首页</button>'
+                 +' <button class="btn sm bs" onclick="goPage(\''+name+'\','+(st.page-1)+')">上一页</button>';
+    h+=' <span>'+st.page+' / '+st.pages+'</span>';
+    if(st.page<st.pages)h+=' <button class="btn sm bs" onclick="goPage(\''+name+'\','+(st.page+1)+')">下一页</button>'
+                         +' <button class="btn sm bs" onclick="goPage(\''+name+'\','+st.pages+')">末页</button>';
+    h+=' <select class="fsel" onchange="setPageSize(\''+name+'\',this.value)" style="height:26px;border-radius:7px">'
+      +[20,50,100,200].map(n=>'<option value="'+n+'"'+(n===st.size?' selected':'')+'>'+n+'/页</option>').join('')+'</select>';
+  }
+  el.innerHTML=h;
+}
+function goPage(name, p){const st=_pg[name];st.page=Math.min(Math.max(1,p),st.pages);_pgLoader[name]()}
+function setPageSize(name, size){const st=_pg[name];st.size=parseInt(size)||PAGE_SIZE;st.page=1;_pgLoader[name]()}
+// 换过滤条件时回到第一页，否则会停在一个新条件下不存在的页码上。
+function resetPage(name){_pg[name].page=1}
+
+// ── 兑换码 (管理端) ──
+let _redeemList=[],_lastRedeemCodes=[],_selectedRedeem=new Set();
+function rcBadge(s){return s==='used'?'<span class="badge b-exhausted">已使用</span>':'<span class="badge b-active">未使用</span>'}
+// 已兑换的码是账目凭证，不可删除，因此不参与勾选。
+function deletableRedeem(){return _redeemList.filter(c=>c.status!=='used')}
+function selectedRedeemIDs(){return deletableRedeem().filter(c=>_selectedRedeem.has(c.id)).map(c=>c.id)}
+function updateRedeemBtn(){
+  const n=selectedRedeemIDs().length,btn=$('btn-rc-del');
+  btn.style.display=n>0?'':'none';btn.textContent='删除选中 ('+n+')';
+  const all=$('rc-check-all'),total=deletableRedeem().length;
+  all.checked=total>0&&n===total;all.indeterminate=n>0&&n<total;
+}
+function toggleRedeem(cb){if(cb.checked)_selectedRedeem.add(cb.value);else _selectedRedeem.delete(cb.value);updateRedeemBtn()}
+function toggleAllRedeem(el){document.querySelectorAll('.rc-cb').forEach(cb=>{cb.checked=el.checked;if(el.checked)_selectedRedeem.add(cb.value);else _selectedRedeem.delete(cb.value)});updateRedeemBtn()}
+async function delSelectedRedeem(){
+  const ids=selectedRedeemIDs();
+  if(!ids.length)return toast('请先勾选要删除的兑换码');
+  if(!confirm('确定删除选中的 '+ids.length+' 张未使用兑换码？删除后这些码将无法再兑换。'))return;
+  try{
+    const r=await api('POST','/api/redeem-codes/delete',{ids});
+    let msg='已删除 '+r.deleted.length+' 张，共 '+r.quota+' 额度';
+    if(r.skipped_used||r.skipped_gone)msg+='（跳过已使用 '+(r.skipped_used||0)+' 张，已不存在 '+(r.skipped_gone||0)+' 张）';
+    toast(msg,4000);
+    loadRedeem();
+  }catch(e){toast(e.message)}
+}
+async function loadRedeem(){
+  try{
+    const q=$('rc-filter').value;
+    const d=await api('GET','/api/redeem-codes'+qs('redeem',{status:q}));
+    const st=d.stats||{};
+    $('rc-unused').textContent=st.unused||0;$('rc-used').textContent=st.used||0;$('rc-total').textContent=st.total||0;
+    $('rc-unused-quota').textContent=st.unused_quota||0;$('rc-used-quota').textContent=st.used_quota||0;
+    _redeemList=applyPage('redeem',d);
+    // 列表刷新后原来的勾选可能已经被兑换或删除，直接清空重来，避免删到过期选择。
+    _selectedRedeem.clear();
+    $('tb-redeem').innerHTML=_redeemList.length?_redeemList.map(c=>'<tr'+(c.status==='used'?' style="opacity:0.6"':'')+'><td>'+(c.status==='used'?'':'<input type="checkbox" class="rc-cb" value="'+esc(c.id)+'" onchange="toggleRedeem(this)">')+'</td><td class="mono">'+esc(c.code)+' <span class="cp" data-action="copy" data-value="'+esc(c.code)+'">复制</span></td><td>'+c.quota+'</td><td>'+rcBadge(c.status)+'</td><td>'+esc(c.created_by_name||c.created_by||'-')+'</td><td style="white-space:nowrap">'+esc(c.created_at||'-')+'</td><td>'+(c.status==='used'?'<span style="color:#818cf8">'+esc(c.used_by_name||c.used_by||'-')+'</span>':'<span style="color:#888">-</span>')+'</td><td style="white-space:nowrap">'+esc(c.used_at||'-')+'</td><td class="mono" style="font-size:11px;color:#888">'+esc(c.batch_id||'-')+'</td><td>'+esc(c.note||'-')+'</td><td>'+(c.status==='used'?'<span style="color:#888;font-size:11px">已使用</span>':'<button class="btn sm bd" data-action="delete-redeem" data-id="'+esc(c.id)+'">删</button>')+'</td></tr>').join(''):'<tr><td colspan="11" class="empty">暂无</td></tr>';
+    renderPager('redeem');
+    updateRedeemBtn();
+  }catch(e){toast(e.message)}
+}
+async function createRedeem(){
+  const count=parseInt($('m-rc-count').value),quota=parseInt($('m-rc-quota').value);
+  if(!count||count<1)return toast('请输入生成张数');
+  if(!quota||quota<1)return toast('请输入每张额度');
+  const btn=$('rc-create-btn');btn.disabled=true;btn.textContent='生成中...';
+  try{
+    const r=await api('POST','/api/redeem-codes',{count,quota,note:$('m-rc-note').value.trim()});
+    _lastRedeemCodes=(r.codes||[]).map(c=>c.code);
+    let html='<div style="border:1px solid #22c55e;border-radius:10px;padding:12px;font-size:13px">';
+    html+='<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px"><span style="color:#22c55e;font-weight:700">已生成 '+r.count+' 张 × '+r.quota+' 额度（合计 '+r.total_quota+'），创建人 '+esc(r.created_name||r.created_by)+'</span><button class="btn sm bp" onclick="cpNewRedeem()">一键复制全部</button></div>';
+    html+='<div style="font-size:11px;color:#888;margin-bottom:8px">批次 '+esc(r.batch_id)+' — 请立即复制保存，兑换码仅在此处集中展示。</div>';
+    html+='<div style="max-height:200px;overflow:auto;font-size:12px;font-family:monospace;line-height:1.8">'+_lastRedeemCodes.map(esc).join('<br>')+'</div></div>';
+    $('rc-new').innerHTML=html;$('rc-new').style.display='block';
+    toast('已生成 '+r.count+' 张兑换码');
+    loadRedeem();
+  }catch(e){toast(e.message)}finally{btn.disabled=false;btn.textContent='生成兑换码'}
+}
+function cpNewRedeem(){if(!_lastRedeemCodes.length)return;navigator.clipboard.writeText(_lastRedeemCodes.join('\n'));toast('已复制 '+_lastRedeemCodes.length+' 张')}
+function copyUnusedRedeem(){const l=_redeemList.filter(c=>c.status!=='used').map(c=>c.code);if(!l.length)return toast('没有未使用的兑换码');navigator.clipboard.writeText(l.join('\n'));toast('已复制 '+l.length+' 张')}
+async function delRedeem(id){if(!confirm('确定删除该未使用的兑换码？'))return;try{await api('DELETE','/api/redeem-codes/'+id);toast('已删除');loadRedeem()}catch(e){toast(e.message)}}
+async function exportKeys(){try{let lines;if(_selectedKeys.size>0){lines=[..._selectedKeys.values()].map(k=>k.key_value)}else{const st=$('kf').value||'active';const r=await api('GET','/api/keys/export?status='+encodeURIComponent(st)+'&pool_id='+encodeURIComponent($('kf-pool').value||'')+'&q='+encodeURIComponent(($('kf-q')&&$('kf-q').value||'').trim()));lines=r.keys||[]}if(!lines.length)return toast('无匹配 Key');const blob=new Blob([lines.join('\n')],{type:'text/plain'});const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='kiro_keys_'+lines.length+'_'+new Date().toISOString().slice(0,10)+'.txt';a.click();toast('已导出 '+lines.length+' 个 Key')}catch(e){toast(e.message)}}
+let _poolMap={};let _poolNoteMap={};let _selectedKeys=new Map();
+function updateSoldBtn(){const btn=$('btn-sold');btn.style.display=_selectedKeys.size>0?'':'none';btn.textContent='出库选中 ('+_selectedKeys.size+')';const rv=$('btn-revoke');if(rv){const n=revocableSelected().length;rv.style.display=n>0?'':'none';rv.textContent='吊销选中 ('+n+')'}}
+function canRevoke(k){return !!k&&!!k.has_session&&k.status!=='revoked'}
+function revocableSelected(){return [..._selectedKeys.values()].filter(canRevoke)}
+function toggleAllKeys(el){document.querySelectorAll('.key-cb').forEach(cb=>{cb.checked=el.checked;const row=_keyRows[cb.value];if(el.checked){if(row)_selectedKeys.set(cb.value,row)}else _selectedKeys.delete(cb.value)});updateSoldBtn()}
+function toggleKey(cb){const row=_keyRows[cb.value];if(cb.checked){if(row)_selectedKeys.set(cb.value,row)}else _selectedKeys.delete(cb.value);updateSoldBtn()}
+// 当前页的行数据，按 id 索引，供勾选时取整行（跨页选择要用）
+let _keyRows={};
+function renderKeyPage(l){_keyRows={};l.forEach(k=>{_keyRows[k.id]=k});$('tb-key').innerHTML=l.length?l.map(k=>{const pnote=_poolNoteMap[k.pool_id];const pak=_poolMap[k.pool_id];const poolLabel=pnote?esc(pnote):(pak?esc(mask(pak,12)):'<span style="color:#888">-</span>');const owner=k.user_name?'<span style="color:#818cf8">'+esc(k.user_name)+'</span>':'<span style="color:#888">-</span>';return'<tr><td><input type="checkbox" class="key-cb" value="'+esc(k.id)+'" onchange="toggleKey(this)"'+(_selectedKeys.has(k.id)?' checked':'')+'></td><td>'+esc(k.account||'-')+'</td><td class="mono">'+esc(mask(k.key_value,20))+' <span class="cp" data-action="copy" data-value="'+esc(k.key_value)+'">复制</span></td><td>'+owner+'</td><td class="mono" style="font-size:11px">'+poolLabel+'</td><td>'+badge(k.status)+'</td><td>'+(k.avg_per_min>0?k.avg_per_min.toFixed(2):'<span style="color:#888">-</span>')+'</td><td><button class="btn sm bg" data-action="test-key" data-id="'+esc(k.id)+'">测</button> '+(canRevoke(k)?'<button class="btn sm bw" data-action="revoke-key" data-id="'+esc(k.id)+'" title="远端吊销该 Key">吊</button> ':'')+'<button class="btn sm bd" data-action="delete-key" data-id="'+esc(k.id)+'">删</button></td></tr>'}).join(''):'<tr><td colspan="8" class="empty">暂无</td></tr>';renderPager('keys')}
+async function loadKeys(){try{const pools=await loadPoolOptions();const r=await api('GET','/api/keys'+qs('keys',{status:$('kf').value,pool_id:$('kf-pool').value,q:($('kf-q')&&$('kf-q').value||'').trim()}));const l=applyPage('keys',r);$('key-check-all').checked=false;updateSoldBtn();renderKeyPage(l);loadReservations(pools)}catch(e){toast(e.message)}}
+
+// 母号只有几十个，一次拉满用于「所属母号」列的名称映射和筛选下拉。
+// 返回这批数据，好让预留面板直接复用，不必为同一份列表再请求一次。
+// 母号列表带着 active_keys，预留面板要的是「此刻还在供货的母号」，所以不能
+// 永久缓存；但也不必每次切筛选都重拉 26KB，给 30 秒的短缓存兼顾两头。
+let _poolList=[],_poolListAt=0;
+const POOL_CACHE_MS=30000;
+async function loadPoolOptions(force){
+  if(!force&&_poolList.length&&Date.now()-_poolListAt<POOL_CACHE_MS)return _poolList;
+  try{const r=await api('GET','/api/pool?page=1&page_size=500');_poolList=r.items||[];_poolListAt=Date.now();_poolList.forEach(p=>{_poolMap[p.id]=p.access_key;_poolNoteMap[p.id]=p.note||''});const sel=$('kf-pool');if(sel){const cur=sel.value;sel.innerHTML='<option value="">全部母号</option>';_poolList.forEach(p=>{const o=document.createElement('option');o.value=p.id;o.textContent=(p.note||mask(p.access_key,12))+(p.status==='active'?' (活动)':'');sel.appendChild(o)});sel.value=cur}}catch(e){}
+  return _poolList;
+}
+// 母号增删改后清掉缓存，下次进 Key 页立刻反映最新母号。
+function invalidatePoolCache(){_poolListAt=0}
+
+// 改筛选条件时回到第一页并清空跨页选中，避免删/吊到看不见的行。
+function onKeyFilterChange(){resetPage('keys');_selectedKeys.clear();loadKeys()}
+// 母号列表已带 active_keys，不必再按母号逐个发请求去数存活 Key。
+// 调用方（loadKeys）刚取过母号列表就直接传进来复用，避免同一份数据请求两次。
+async function loadReservations(pools){try{const list=pools||(await api('GET','/api/pool?page=1&page_size=500')).items||[];const active=list.filter(p=>p.status==='active'&&(p.active_keys||0)>0);const multi=active.length>1;const rows=[];for(const p of active){let rs=[];try{rs=await api('GET','/api/pool/'+p.id+'/reservations')}catch(e){continue}const label=p.note||mask(p.access_key,12);rs.forEach(u=>{if(u.outstanding>0)rows.push({pool:label,name:u.name||'(已删)',reserved:u.reserved,outstanding:u.outstanding})})}const card=$('reserv-card'),box=$('reserv-pills'),sum=$('reserv-sum');if(!card||!box)return;if(!rows.length){card.style.display='none';return}card.style.display='';const totalOut=rows.reduce((s,r)=>s+r.outstanding,0);if(sum)sum.textContent='本轮未提取：'+rows.length+' 人 · 共 '+totalOut+' 个';box.innerHTML=rows.map(r=>'<span title="预留 '+r.reserved+'，未提 '+r.outstanding+'" style="display:inline-flex;align-items:center;gap:6px;padding:5px 12px;border-radius:999px;background:#fff7ed;border:1px solid #fed7aa;font-size:12px;white-space:nowrap">'+(multi?'<span style="color:#9ca3af">'+esc(r.pool)+'</span>':'')+'<b>'+esc(r.name)+'</b><span style="color:#f59e0b;font-weight:600">未提 '+r.outstanding+'</span><span style="color:#9ca3af">/'+r.reserved+'</span></span>').join('')}catch(e){}}
+async function testK(id){try{const r=await api('POST','/api/keys/test/'+id);toast(({active:'存活',dead:'已死',unknown:'未知'}[r.status]||r.status)+(r.error?' — '+r.error:''));loadKeys()}catch(e){toast(e.message)}}
+async function delKey(id){if(!confirm('确定？'))return;try{await api('DELETE','/api/keys/'+id);loadKeys()}catch(e){toast(e.message)}}
+async function revokeK(id){const k=_keyRows[id];const who=k&&k.account?k.account:id.slice(0,12);if(!confirm('确定吊销 '+who+' 的 Key？\n将调用远端 DeleteApiKey 使其立即失效，不可恢复。'))return;toast('吊销中…',60000);try{await api('POST','/api/keys/revoke/'+id);toast('已吊销')}catch(e){toast('吊销失败: '+e.message,5000)}loadKeys()}
+async function revokeSelected(){const list=revocableSelected();if(!list.length)return toast('选中的 Key 都无法吊销（缺少 session 或已吊销）');if(list.length>200)return toast('一次最多吊销 200 个，请分批操作');if(!confirm('确定吊销选中的 '+list.length+' 个 Key？\n将逐个调用远端 DeleteApiKey 使其立即失效，不可恢复。'))return;let ok=0,fail=0,lastErr='';for(let i=0;i<list.length;i++){toast('吊销中 '+(i+1)+'/'+list.length+'…',60000);try{await api('POST','/api/keys/revoke/'+list[i].id);ok++}catch(e){fail++;lastErr=e.message}}toast('吊销完成: 成功 '+ok+(fail?'，失败 '+fail+' — '+lastErr:''),5000);loadKeys()}
+async function checkAll(){try{await api('POST','/api/keys/check');toast('后台全量检测已启动')}catch(e){toast(e.message)}}
+async function quickExport(){const n=prompt('出库数量 (自动标记为已出库):');if(!n)return;const count=parseInt(n);if(isNaN(count)||count<1)return toast('请输入有效数量');const poolId=$('kf-pool').value;try{const r=await api('POST','/api/keys/quick-export',{count:count,pool_id:poolId});if(!r.keys||!r.keys.length){toast('无可用 Key');return}const text=r.keys.join('\n');const blob=new Blob([text],{type:'text/plain'});const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='kiro_export_'+r.count+'_'+new Date().toISOString().slice(0,10)+'.txt';a.click();toast('已出库 '+r.count+' 个 Key');loadKeys()}catch(e){toast(e.message)}}
+async function markSold(){if(!_selectedKeys.size)return;if(!confirm('确定将 '+_selectedKeys.size+' 个 Key 标记为已出库？'))return;try{await api('POST','/api/keys/sold',{ids:[..._selectedKeys]});toast('已出库 '+_selectedKeys.size+' 个');_selectedKeys.clear();updateSoldBtn();loadKeys()}catch(e){toast(e.message)}}
+async function checkSample(){try{const head=await api('GET','/api/keys?page=1&page_size=1&status=active');const total=head.total||0;if(!total){toast('无存活 Key');return}const n=Math.min(200,Math.max(5,Math.ceil(total*0.1)));const r=await api('GET','/api/keys?page=1&page_size='+n+'&status=active');const sample=r.items||[];toast('抽查 '+sample.length+'/'+total+' 个...');let dead=0;for(const k of sample){try{const t=await api('POST','/api/keys/test/'+k.id);if(t.status==='dead')dead++}catch(e){}}toast('抽查完成: '+dead+' 个已死, '+(sample.length-dead)+' 个存活');loadKeys()}catch(e){toast(e.message)}}
+async function impKeys(){const raw=$('m-raw').value.trim();if(!raw)return toast('输入数据');try{const r=await api('POST','/api/keys/import',{raw});toast('导入 '+r.imported);hideMo('impMo');$('m-raw').value='';loadKeys()}catch(e){toast(e.message)}}
+function showGenForPool(poolId,ak){$('m-gen-pool').value=poolId;$('m-gen-ak').textContent='母号: '+ak;showMo('genMo')}
+async function genKeys(){try{const r=await api('POST','/api/keys/generate',{count:+$('m-gc').value,pool_id:$('m-gen-pool').value});toast('开号启动: '+r.count+' 个，使用 '+r.pool_ak+(r.mode_label?'（'+r.mode_label+'）':''));hideMo('genMo')}catch(e){toast(e.message)}}
+// 开号日志全文不再随列表下发，展开时按 id 单取。
+// 系统日志三张表做成 tab：只加载当前这张，另外两张切过去再拉。
+let _logTab='orders';
+const _logTabLoader={orders:()=>loadOrders(),syslog:()=>loadSysLogs(),genlog:()=>loadGenLogs(),whlog:()=>loadWebhookLogs()};
+function goLogTab(name){
+  _logTab=name;
+  document.querySelectorAll('#log-tabs .tab').forEach(b=>b.classList.toggle('on',b.dataset.tab===name));
+  document.querySelectorAll('#p-logs .tab-panel').forEach(p=>p.classList.toggle('on',p.id==='logtab-'+name));
+  _logTabLoader[name]();
+}
+async function loadLogs(){goLogTab(_logTab)}
+
+async function loadOrders(){try{const r=await api('GET','/api/purchase-orders'+qs('orders'));const ol=applyPage('orders',r);$('tb-orders').innerHTML=ol.length?ol.map(o=>'<tr><td style="white-space:nowrap">'+esc(o.created_at)+'</td><td>'+esc(o.user_name||o.user_id)+'</td><td>'+esc(o.ip||'-')+'</td><td>'+o.requested+'</td><td>'+o.purchased+'</td><td class="mono">'+esc(o.client_order_id)+'</td></tr>').join(''):'<tr><td colspan="6" class="empty">暂无</td></tr>';renderPager('orders')}catch(e){toast(e.message)}}
+
+async function loadSysLogs(){try{const r=await api('GET','/api/sys-logs'+qs('syslog'));const sl=applyPage('syslog',r);$('tb-syslog').innerHTML=sl.length?sl.map(x=>'<tr><td style="white-space:nowrap">'+esc(x.created_at)+'</td><td>'+esc(x.ip)+'</td><td>'+esc(x.action)+'</td></tr>').join(''):'<tr><td colspan="3" class="empty">暂无</td></tr>';renderPager('syslog')}catch(e){toast(e.message)}}
+
+// Webhook 投递记录：每次投递尝试一行（重试各占一行），按母号 / 事件过滤。
+// 当前页行数据按 id 索引，供「查看」弹窗直接取整行，不必再发请求。
+let _whRows={};
+const _whEventLabel={all_keys_dead:'全部死亡',new_keys_available:'新 Key 就绪',test:'测试推送'};
+function whPoolLabel(pid){return _poolNoteMap[pid]||( _poolMap[pid]?mask(_poolMap[pid],12):pid.slice(0,12))}
+async function loadWebhookLogs(){
+  try{
+    const pools=await loadPoolOptions();
+    const sel=$('wh-pool');
+    if(sel){const cur=sel.value;sel.innerHTML='<option value="">全部母号</option>';pools.forEach(p=>{const o=document.createElement('option');o.value=p.id;o.textContent=p.note||mask(p.access_key,12);sel.appendChild(o)});sel.value=cur}
+    const r=await api('GET','/api/webhook-logs'+qs('whlog',{pool_id:$('wh-pool').value,event:$('wh-event').value}));
+    const l=applyPage('whlog',r);
+    _whRows={};
+    $('tb-whlog').innerHTML=l.length?l.map(x=>{
+      _whRows[x.id]=x;
+      const pl=(x.pool_id||'').split(',').filter(Boolean).map(pid=>esc(whPoolLabel(pid))).join('<br>')||'<span style="color:#888">-</span>';
+      const res=x.status==='ok'?'<span class="badge b-active">成功</span>':'<span class="badge b-dead" title="'+esc(x.error||'')+'">失败</span>';
+      return '<tr><td style="white-space:nowrap">'+esc(x.created_at)+'</td><td>'+esc(_whEventLabel[x.event]||x.event)+'</td><td class="mono" style="font-size:11px">'+pl+'</td><td>'+esc(x.user_name||x.user_id||'-')+'</td><td class="mono" style="font-size:11px">'+esc(x.target||'-')+'</td><td>第 '+x.attempt+' 次</td><td>'+res+'</td><td>'+(x.duration_ms||0)+'ms</td><td><span style="color:#818cf8;cursor:pointer;font-size:11px" data-action="show-whlog" data-id="'+esc(x.id)+'">查看</span></td></tr>'
+    }).join(''):'<tr><td colspan="9" class="empty">暂无</td></tr>';
+    renderPager('whlog');
+  }catch(e){toast(e.message)}
+}
+function showWhLogDetail(id){
+  const x=_whRows[id];if(!x)return;
+  let payload=x.payload||'(空)';
+  try{payload=JSON.stringify(JSON.parse(x.payload),null,2)}catch(e){}
+  const pools=(x.pool_id||'').split(',').filter(Boolean).map(whPoolLabel).join(', ')||'-';
+  $('m-meta-title').textContent='Webhook 投递详情';
+  $('m-meta-content').innerHTML='<pre class="meta-pre">'+esc('时间: '+x.created_at+'\n事件: '+(_whEventLabel[x.event]||x.event)+'\nEventID: '+(x.event_id||'-')+'\n母号: '+pools+'\n用户: '+(x.user_name||x.user_id||'-')+'\n目标: '+(x.target||'-')+'\n第 '+x.attempt+' 次 · '+(x.status==='ok'?'成功':'失败')+' · 耗时 '+(x.duration_ms||0)+'ms'+(x.error?'\n错误: '+x.error:'')+'\n\nPayload:\n'+payload)+'</pre>';
+  showMo('metaMo');
+}
+
+// 开号日志单条输出线上能到 118KB，列表只渲染服务端给的预览，点「展开」再单取全文。
+async function loadGenLogs(){try{const r=await api('GET','/api/gen-logs'+qs('genlog'));const gl=applyPage('genlog',r);$('tb-log').innerHTML=gl.length?gl.map(g=>'<tr><td style="white-space:nowrap">'+esc(g.created_at)+'</td><td>'+g.count+'</td><td>'+badge(g.status)+'</td><td style="max-width:500px"><div style="white-space:pre-wrap;font-size:11px;max-height:80px;overflow:hidden">'+esc(g.preview||'-')+'</div>'+(g.output_size>(g.preview||'').length?'<span style="color:#818cf8;cursor:pointer;font-size:11px" data-action="show-log" data-id="'+esc(g.id)+'">展开全文 ('+Math.ceil(g.output_size/1024)+'KB)</span>':'')+'</td></tr>').join(''):'<tr><td colspan="4" class="empty">暂无</td></tr>';renderPager('genlog')}catch(e){toast(e.message)}}
+async function showLogDetail(id){$('m-meta-title').textContent='开号日志';$('m-meta-content').innerHTML='<div style="padding:20px;color:#888">加载中...</div>';showMo('metaMo');try{const r=await api('GET','/api/gen-logs/'+id);$('m-meta-content').innerHTML='<pre class="meta-pre">'+esc(r.output||'(空)')+'</pre>'}catch(e){$('m-meta-content').innerHTML='<div style="padding:20px;color:#ef4444">'+esc(e.message)+'</div>'}}
+async function loadSets(){try{const s=await api('GET','/api/settings');for(const[k,v]of Object.entries(s)){const e=$('s-'+k);if(e)e.value=v}}catch(e){toast(e.message)}}
+async function saveSets(){const fs=['default_region','check_interval','auto_check','auto_generate','auto_generate_count','auto_generate_pause','usage_revoke_threshold','subscription_tier','apikey_workers','yescaptcha_key','proxy_host','proxy_port','proxy_username','proxy_password'];const d={};fs.forEach(f=>{const e=$('s-'+f);if(e)d[f]=e.value});try{await api('PUT','/api/settings',d);toast('已保存')}catch(e){toast(e.message)}}
+
+document.addEventListener('click',e=>{const el=e.target.closest('[data-action]');if(!el)return;const d=el.dataset;switch(d.action){case'copy':cp(d.value||'');break;case'show-models':showModels(d.id);break;case'show-gen-pool':showGenForPool(d.id,d.ak||'');break;case'check-quota':checkQuota(d.id);break;case'enable-overage':enableOverage(d.id);break;case'show-metrics':showMetrics(d.id);break;case'toggle-pool':togPool(d.id,d.status);break;case'toggle-mode':togPoolMode(d.id,d.mode);break;case'delete-pool':delPool(d.id);break;case'test-webhook':testUserWebhook(d.id,d.name||'');break;case'edit-user':showEdit(d.id,Number(d.min),Number(d.max),Number(d.quota),Number(d.reserved),d.webhook||'');break;case'delete-user':delUser(d.id);break;case'delete-redeem':delRedeem(d.id);break;case'test-key':testK(d.id);break;case'revoke-key':revokeK(d.id);break;case'delete-key':delKey(d.id);break;case'show-log':showLogDetail(d.id);break;case'show-whlog':showWhLogDetail(d.id);break;}});
+
+window.addEventListener('DOMContentLoaded',()=>{const k=localStorage.getItem('km_k');if(k){$('lk').value=k;login()}});
+</script>
+</body>
+</html>

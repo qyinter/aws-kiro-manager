@@ -1,0 +1,21 @@
+services:
+  kiro-manager:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: kiro-manager:local
+    container_name: kiro-manager
+    restart: unless-stopped
+    ports:
+      - "${PORT:-9090}:9090"
+    volumes:
+      - ./data:/app/data
+    environment:
+      - TZ=Asia/Tokyo
+    command: ["-db", "/app/data/data.db", "-addr", ":9090"]
+    networks:
+      - 1panel-network
+
+networks:
+  1panel-network:
+    external: true
