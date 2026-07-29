@@ -560,14 +560,19 @@ func (p *Provisioner) AddUserToGroup(storeID, groupID, userID string) error {
 func (p *Provisioner) AssignGroupPlan(groupID, subType string) error {
 	p.Log("  给 Group 分配订阅...")
 	body := awsx.M{"principalId": groupID, "principalType": "GROUP", "subscriptionType": subType}
+
+	lastCode, lastMsg := 0, ""
 	r, code, _ := p.Base.QDev("AmazonQDeveloperService.CreateAssignment", body)
 	if code == 200 {
 		p.Log("  Group 订阅分配成功")
 		return nil
 	}
 	if r != nil {
-		msg := awsx.Str(r, "message") + awsx.Str(r, "Message")
-		if strings.Contains(msg, "not authorized") {
+		msg := remoteMessage(r)
+		if msg != "" {
+			lastCode, lastMsg = code, msg
+		}
+		if isNotAuthorized(msg) {
 			return fmt.Errorf("当前 AWS 账号没有权限开通订阅")
 		}
 		if strings.Contains(msg, "Conflict") || strings.Contains(awsx.Str(r, "__type"), "Conflict") {
@@ -575,12 +580,27 @@ func (p *Provisioner) AssignGroupPlan(groupID, subType string) error {
 			return nil
 		}
 	}
-	_, code2, _ := p.Base.QDev("AmazonQDeveloperService.UpdateAssignment", body)
+
+	// UpdateAssignment 的响应体同样要留着。它以前被整个丢弃，失败只剩一句
+	// "[400] 分配失败"：既判不出「没权限」（上层据此禁用母号），也没法从日志
+	// 区分权限问题和 groupId 之类的参数问题。
+	r2, code2, _ := p.Base.QDev("AmazonQDeveloperService.UpdateAssignment", body)
 	if code2 == 200 {
 		p.Log("  Group 订阅更新成功")
 		return nil
 	}
-	return fmt.Errorf("[%d] 分配失败", code)
+	if r2 != nil {
+		if msg := remoteMessage(r2); msg != "" {
+			lastCode, lastMsg = code2, msg
+		}
+	}
+	if isNotAuthorized(lastMsg) {
+		return fmt.Errorf("当前 AWS 账号没有权限开通订阅")
+	}
+	if lastMsg != "" {
+		return fmt.Errorf("[%d] 分配失败: %s", lastCode, lastMsg)
+	}
+	return fmt.Errorf("[%d] 分配失败", code2)
 }
 
 func (p *Provisioner) AssignSubscription(principalID, principalType, subType string) error {
@@ -595,14 +615,11 @@ func (p *Provisioner) AssignSubscription(principalID, principalType, subType str
 
 		msg := ""
 		if r != nil {
-			msg = awsx.Str(r, "message") + awsx.Str(r, "Message")
-			if msg == "" {
-				msg = awsx.Str(r, "__type")
-			}
+			msg = remoteMessage(r)
 			if msg != "" {
 				lastMsg = msg
 			}
-			if strings.Contains(msg, "Your account is not authorized to make this call") {
+			if isNotAuthorized(msg) {
 				return fmt.Errorf("当前 AWS 账号没有权限开通订阅")
 			}
 		}
@@ -639,6 +656,35 @@ var seatExhaustedHints = []string{
 // throttleHints 是限流措辞。限流里也常带 limit 字样，但它是「慢一点再来」而不是
 // 「没位置了」，必须先排除，否则单用户模式会被一次限流骗着提前收工。
 var throttleHints = []string{"throttl", "too many requests", "rate exceeded", "slow down"}
+
+// notAuthorizedHints 是「这个 AWS 账号没有开订阅的权限」的远端措辞。AWS 有时回
+// 整句 message，有时只回一个裸类型名，大小写也不统一，所以统一按小写子串兜。
+var notAuthorizedHints = []string{"not authorized", "notauthorized", "unauthorized", "access denied", "accessdenied"}
+
+// isNotAuthorized 判断远端这句话是不是权限不足。Group 模式和单用户模式共用同一
+// 套口径：两边曾经各写各的匹配，Group 那份只认小写整句 "not authorized"，
+// 于是 AccessDeniedException 这类响应被漏判成普通失败，母号该禁用时没被禁用。
+func isNotAuthorized(msg string) bool {
+	lower := strings.ToLower(msg)
+	for _, h := range notAuthorizedHints {
+		if strings.Contains(lower, h) {
+			return true
+		}
+	}
+	return false
+}
+
+// remoteMessage 取远端错误里最有信息量的一句：优先 message/Message，两者都空时
+// 退回 __type——AWS 有些接口只回类型名不回 message，丢掉它就等于丢掉全部线索。
+func remoteMessage(r map[string]interface{}) string {
+	if r == nil {
+		return ""
+	}
+	if msg := awsx.Str(r, "message") + awsx.Str(r, "Message"); msg != "" {
+		return msg
+	}
+	return awsx.Str(r, "__type")
+}
 
 // isThrottled 判断远端这句话是不是限流。
 func isThrottled(msg string) bool {

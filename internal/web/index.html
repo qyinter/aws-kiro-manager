@@ -376,7 +376,7 @@ table{min-width:600px}
     </div>
     <div id="p-set" class="page"><h2>系统设置</h2><div class="card">
       <h3 style="margin-bottom:14px">API Key 存活检测</h3>
-      <p style="font-size:12px;color:#888;margin-bottom:14px">Kiro 原生链路 — runtime.{region}.kiro.dev，仅 403 判死</p>
+      <p style="font-size:12px;color:#888;margin-bottom:14px">Kiro 原生链路 — runtime.{region}.kiro.dev，403 / 402 判死；母号抽查 403 连续 2 个号、402 连续 3 个号即判定母号已死</p>
       <div class="fr"><div class="fg"><label>默认区域</label><select id="s-default_region"><option value="us-east-1">us-east-1</option><option value="eu-central-1">eu-central-1</option><option value="eu-north-1">eu-north-1</option></select></div><div class="fg"></div></div>
       <h3 style="margin:18px 0 14px">自动监测 &amp; 自动开号</h3>
       <div class="fr3"><div class="fg"><label>间隔(秒)</label><input id="s-check_interval" type="number" value="30"></div><div class="fg"><label>自动检测</label><select id="s-auto_check"><option value="false">关</option><option value="true">开</option></select></div><div class="fg"><label>全死自动开号</label><select id="s-auto_generate"><option value="false">关</option><option value="true">开</option></select></div></div>

@@ -15,6 +15,16 @@ import (
 	"time"
 )
 
+// PaymentDeadPrefix 是 402（订阅欠费/失效）判死消息的前缀。402 跟 403 一样直接
+// 判死单个凭证，但母号级别的定罪门槛不同：403 抽 2 个号就够，402 要连续 3 个。
+// checker 靠这个前缀区分两种死因，所以消息格式由本包统一持有。
+const PaymentDeadPrefix = "402: "
+
+// IsPaymentDead 判断一条死亡原因是不是 402。
+func IsPaymentDead(msg string) bool {
+	return strings.HasPrefix(msg, PaymentDeadPrefix)
+}
+
 func randomKiroMachineID() string {
 	b := make([]byte, 16)
 	for i := range b {
@@ -89,16 +99,13 @@ func CheckAPIKey(apiKey, region string, proxy *config.Proxy) (string, string) {
 		return "unknown", "读取检测响应失败: " + err.Error()
 	}
 
+	// 403（无权限）和 402（订阅欠费/失效）都是远端明确否认这个凭证，一律判死。
+	// 死因写进消息里：母号级别的定罪门槛按死因区分，见 checker 的抽样逻辑。
 	if resp.StatusCode == 403 {
-		msg := string(respBody)
-		var errResp struct {
-			Message string `json:"message"`
-			Reason  string `json:"reason"`
-		}
-		if json.Unmarshal(respBody, &errResp) == nil && errResp.Message != "" {
-			msg = errResp.Message
-		}
-		return "dead", fmt.Sprintf("403: %s", msg)
+		return "dead", fmt.Sprintf("403: %s", checkErrMessage(respBody))
+	}
+	if resp.StatusCode == http.StatusPaymentRequired {
+		return "dead", PaymentDeadPrefix + checkErrMessage(respBody)
 	}
 
 	if resp.StatusCode == http.StatusOK {
@@ -107,11 +114,24 @@ func CheckAPIKey(apiKey, region string, proxy *config.Proxy) (string, string) {
 
 	// 429、5xx 和其他非预期状态都不能证明凭证存活。返回 unknown，
 	// 由调用方只更新检测时间/诊断信息，不改变库存状态。
-	snippet := strings.ToValidUTF8(string(respBody), "�")
-	if len(snippet) > 100 {
-		snippet = snippet[:100]
+	return "unknown", fmt.Sprintf("%d: %s", resp.StatusCode, checkErrMessage(respBody))
+}
+
+// checkErrMessage 从检测响应里取一句可读的错误：优先 JSON 的 message 字段，
+// 没有就退回原始响应体。按 rune 截断，避免把多字节字符切成半个。
+func checkErrMessage(body []byte) string {
+	var errResp struct {
+		Message string `json:"message"`
+		Reason  string `json:"reason"`
 	}
-	return "unknown", fmt.Sprintf("%d: %s", resp.StatusCode, snippet)
+	if json.Unmarshal(body, &errResp) == nil && errResp.Message != "" {
+		return errResp.Message
+	}
+	s := strings.ToValidUTF8(string(body), "�")
+	if r := []rune(s); len(r) > 200 {
+		s = string(r[:200])
+	}
+	return s
 }
 
 // CheckLegacyAPIKey 保留旧版通用检测（用于自定义 test_url 场景，向后兼容）

@@ -19,15 +19,31 @@ import (
 	"time"
 )
 
+// 判定一个母号已死需要抽中的连续死亡凭证数，按死因区分：
+//
+//	baseSampleN    403（无权限）等确证死亡，抽 2 个容错就够。
+//	paymentSampleN 402（订阅欠费/失效）。账单侧的 402 有可能只落在个别凭证上，
+//	               门槛提到 3 个，避免误杀整个母号的库存。
+//
+// 402 判死单个凭证的口径跟 403 完全一样，这里只影响母号级别的定罪。
+const (
+	baseSampleN    = 2
+	paymentSampleN = 3
+)
+
 type Checker struct {
 	store      *store.Store
 	stop       chan struct{}
 	generating int32
 	checking   int32
+
+	// checkKey 是凭证存活检测的注入点，生产上就是 kiro.CheckAPIKey。留这个
+	// 接缝是因为 402 判死跨多轮检测，没有它就只能靠真实网络请求验证。
+	checkKey func(apiKey, region string, proxy *config.Proxy) (string, string)
 }
 
 func NewChecker(s *store.Store) *Checker {
-	return &Checker{store: s, stop: make(chan struct{})}
+	return &Checker{store: s, stop: make(chan struct{}), checkKey: kiro.CheckAPIKey}
 }
 
 func (c *Checker) IsGenerating() bool {
@@ -166,22 +182,30 @@ func (c *Checker) checkOnce() {
 	totalChecked := 0
 	var deadPoolIDs []string
 	for pid, pkeys := range poolKeys {
-		// 每个母号随机抽 2 个容错
-		sampleN := 2
-		if sampleN > len(pkeys) {
-			sampleN = len(pkeys)
-		}
-		deadInPool := 0
+		// 抽样上限按最严的那档算（402），实际抽几个由下面的早停决定。
+		maxSample := min(paymentSampleN, len(pkeys))
+		deadInPool, sampled, paymentDead := 0, 0, 0
 		var lastMsg string
 		startIdx := int(time.Now().UnixNano()>>16) % len(pkeys)
-		for si := 0; si < sampleN; si++ {
+		for si := 0; si < maxSample; si++ {
+			// 403 抽 2 个号就够定罪。402（订阅欠费/失效）要连续 3 个号都是 402
+			// 才认母号已死，所以只有「已抽的全死 + 死因里有 402」时才继续往下抽；
+			// 其余情况多抽一个既慢又没有意义。
+			if si >= baseSampleN && !(deadInPool == sampled && paymentDead > 0) {
+				break
+			}
 			idx := (startIdx + si) % len(pkeys)
 			k := pkeys[idx]
-			st, msg := kiro.CheckAPIKey(k.KeyValue, region, proxy)
+			st, msg := c.checkKey(k.KeyValue, region, proxy)
 			totalChecked++
+			sampled++
+
 			if st == "dead" {
 				deadInPool++
 				lastMsg = msg
+				if kiro.IsPaymentDead(msg) {
+					paymentDead++
+				}
 			}
 
 			// A confirmed 403 applies to the sampled credential itself even when
@@ -205,9 +229,17 @@ func (c *Checker) checkOnce() {
 			time.Sleep(500 * time.Millisecond)
 		}
 
-		if deadInPool == sampleN {
+		// 定罪门槛按死因走：死因里出现 402 就要求连续 paymentSampleN 个号，
+		// 否则沿用 403 的 baseSampleN。母号 Key 不足门槛数时以实际数量为准——
+		// 「它剩下的号全是 402」比「3 个里 3 个」是更强的证据，不该因为凑不满
+		// 数字就让这个母号一直挂着 active。
+		required := min(baseSampleN, len(pkeys))
+		if paymentDead > 0 {
+			required = min(paymentSampleN, len(pkeys))
+		}
+		if deadInPool == sampled && sampled >= required {
 			now := time.Now().Format("2006-01-02 15:04:05")
-			reason := "母号抽查已死(" + fmt.Sprintf("%d/%d", deadInPool, sampleN) + "): " + lastMsg
+			reason := "母号抽查已死(" + fmt.Sprintf("%d/%d", deadInPool, sampled) + "): " + lastMsg
 			label := "未绑定母号"
 			var settlements []reservationDeduction
 			var stateErr error
@@ -227,8 +259,8 @@ func (c *Checker) checkOnce() {
 				continue
 			}
 			c.logReservationSettlements(pid, settlements)
-			log.Printf("[监测] %s 抽查 %d/%d 已死，批量标记 %d 个 key", label, deadInPool, sampleN, len(pkeys))
-			c.store.AddSysLog("system", "", fmt.Sprintf("%s 已死(%d/%d)，标记 %d 个 key dead", label, deadInPool, sampleN, len(pkeys)))
+			log.Printf("[监测] %s 抽查 %d/%d 已死，批量标记 %d 个 key", label, deadInPool, sampled, len(pkeys))
+			c.store.AddSysLog("system", "", fmt.Sprintf("%s 已死(%d/%d)，标记 %d 个 key dead", label, deadInPool, sampled, len(pkeys)))
 			deadPools++
 			if pid != "" {
 				deadPoolIDs = append(deadPoolIDs, pid)

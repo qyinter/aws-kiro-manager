@@ -2,8 +2,11 @@ package checker
 
 import (
 	"fmt"
+	"kiro-manager/internal/config"
 	"kiro-manager/internal/idgen"
+	"kiro-manager/internal/kiro"
 	"kiro-manager/internal/store"
+	"strings"
 	"testing"
 )
 
@@ -335,5 +338,180 @@ func TestAutoGeneratePauseWindow(t *testing.T) {
 		if _, _, ok := ParsePauseWindow(v); ok {
 			t.Fatalf("%q 不应被解析为合法窗口", v)
 		}
+	}
+}
+
+// ── 402 判死 ────────────────────────────────────────────────────
+
+// newSeqChecker 造一个按顺序吐出预设检测结果的 Checker：第 i 次抽样返回
+// results[i]，用完之后一直返回最后一个。抽样顺序随机，所以用例里所有 Key 的
+// 结果必须能互换。
+func newSeqChecker(s *store.Store, results ...[2]string) *Checker {
+	c := NewChecker(s)
+	var n int
+	c.checkKey = func(string, string, *config.Proxy) (string, string) {
+		r := results[min(n, len(results)-1)]
+		n++
+		return r[0], r[1]
+	}
+	return c
+}
+
+func deadKeyCount(t *testing.T, s *store.Store, poolID string) int {
+	t.Helper()
+	var n int
+	if err := s.DB().QueryRow("SELECT COUNT(*) FROM api_keys WHERE pool_id=? AND status='dead'", poolID).Scan(&n); err != nil {
+		t.Fatal(err)
+	}
+	return n
+}
+
+func poolStatus(t *testing.T, s *store.Store, poolID string) string {
+	t.Helper()
+	var st string
+	if err := s.DB().QueryRow("SELECT status FROM pool WHERE id=?", poolID).Scan(&st); err != nil {
+		t.Fatal(err)
+	}
+	return st
+}
+
+// newPoolWithKeys 建一个带 n 个存活 Key 的母号，并关掉自动开号——母号全死会
+// 触发 RunGenerate 发真实 AWS 请求。
+func newPoolWithKeys(t *testing.T, name string, n int) (*store.Store, string) {
+	t.Helper()
+	s, err := store.NewStore(":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { s.Close() })
+	s.EnsureAdmin("admin-key")
+	s.Set("auto_generate", "false")
+	poolID, _ := s.AddPool("AK-"+name, "SK-"+name, "us-east-1", name)
+	keys := make([]store.APIKey, n)
+	for i := range keys {
+		keys[i] = store.APIKey{KeyValue: fmt.Sprintf("%s-key-%d", name, i)}
+	}
+	if _, err := s.ImportKeys("", poolID, keys); err != nil {
+		t.Fatal(err)
+	}
+	return s, poolID
+}
+
+func payment(msg string) [2]string { return [2]string{"dead", kiro.PaymentDeadPrefix + msg} }
+func forbidden(msg string) [2]string {
+	return [2]string{"dead", "403: " + msg}
+}
+
+// 402 判死单个凭证的口径跟 403 一样，母号级别的门槛才不同：连续 3 个号都 402
+// 才认母号已死。两个 402 只置死这两个凭证，母号保持 active。
+func TestPaymentDeadNeedsThreeConsecutiveKeys(t *testing.T) {
+	s, poolID := newPoolWithKeys(t, "402two", 5)
+	c := newSeqChecker(s,
+		payment("subscription expired"),
+		payment("subscription expired"),
+		[2]string{"active", ""},
+	)
+	c.checkOnce()
+
+	if got := deadKeyCount(t, s, poolID); got != 2 {
+		t.Fatalf("402 应跟 403 一样直接置死抽中的凭证，实际死亡 %d", got)
+	}
+	if got := poolStatus(t, s, poolID); got != "active" {
+		t.Fatalf("只有 2 个号 402 时母号不该判死，实际 %s", got)
+	}
+}
+
+// 连续 3 个号都 402 —— 母号判死，库存批量置死，等后台任务补号。
+func TestPaymentDeadKillsPoolOnThreeConsecutiveKeys(t *testing.T) {
+	s, poolID := newPoolWithKeys(t, "402three", 5)
+	c := newSeqChecker(s, payment("subscription expired"))
+	c.checkOnce()
+
+	if got := deadKeyCount(t, s, poolID); got != 5 {
+		t.Fatalf("母号判死后应批量置死全部 5 个 key，实际 %d", got)
+	}
+	if got := poolStatus(t, s, poolID); got != "exhausted" {
+		t.Fatalf("连续 3 个号 402 后母号应 exhausted，实际 %s", got)
+	}
+	var errMsg string
+	if err := s.DB().QueryRow("SELECT error_msg FROM api_keys WHERE pool_id=? LIMIT 1", poolID).Scan(&errMsg); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(errMsg, "402") {
+		t.Fatalf("死亡原因应保留 402 线索，实际 %q", errMsg)
+	}
+}
+
+// 中间夹一个存活就不叫连续：第 3 个号存活时母号必须保住。
+func TestPaymentDeadStreakBrokenByHealthyKey(t *testing.T) {
+	s, poolID := newPoolWithKeys(t, "402break", 5)
+	c := newSeqChecker(s,
+		payment("subscription expired"),
+		payment("subscription expired"),
+		[2]string{"active", ""},
+		payment("subscription expired"),
+	)
+	c.checkOnce()
+
+	if got := poolStatus(t, s, poolID); got != "active" {
+		t.Fatalf("抽样里出现存活凭证时母号不该判死，实际 %s", got)
+	}
+}
+
+// 403 的门槛不受影响：仍然是抽 2 个都死就判死，不会被拖到 3 个。
+func TestForbiddenStillKillsPoolAtTwoKeys(t *testing.T) {
+	s, poolID := newPoolWithKeys(t, "403two", 5)
+	c := newSeqChecker(s, forbidden("Access denied"))
+	c.checkOnce()
+
+	if got := poolStatus(t, s, poolID); got != "exhausted" {
+		t.Fatalf("403 抽 2 个都死就该判死母号，实际 %s", got)
+	}
+	if got := deadKeyCount(t, s, poolID); got != 5 {
+		t.Fatalf("母号判死后应批量置死全部 5 个 key，实际 %d", got)
+	}
+}
+
+// 403 和 402 混在一起时按更严的 402 门槛走：2 个不够，要抽满 3 个。
+func TestMixedForbiddenAndPaymentUsesPaymentThreshold(t *testing.T) {
+	s, poolID := newPoolWithKeys(t, "mixed", 5)
+	c := newSeqChecker(s,
+		forbidden("Access denied"),
+		payment("subscription expired"),
+		[2]string{"active", ""},
+	)
+	c.checkOnce()
+
+	if got := poolStatus(t, s, poolID); got != "active" {
+		t.Fatalf("死因含 402 时门槛应提到 3 个，实际母号被判死: %s", got)
+	}
+	if got := deadKeyCount(t, s, poolID); got != 2 {
+		t.Fatalf("抽中的 2 个死号仍应各自置死，实际 %d", got)
+	}
+}
+
+// 母号 Key 数不足 3 个时，「剩下的号全是 402」就是它能给出的全部证据，
+// 不该因为凑不满 3 这个数字而永远挂着 active。
+func TestPaymentDeadKillsSmallPoolWithAllKeysDead(t *testing.T) {
+	s, poolID := newPoolWithKeys(t, "402small", 2)
+	c := newSeqChecker(s, payment("subscription expired"))
+	c.checkOnce()
+
+	if got := poolStatus(t, s, poolID); got != "exhausted" {
+		t.Fatalf("2 个 Key 的母号全 402 时应判死，实际 %s", got)
+	}
+}
+
+// unknown（429/5xx/网络失败）没有结论：既不置死凭证，也不该让母号判死。
+func TestUnknownNeverKillsPool(t *testing.T) {
+	s, poolID := newPoolWithKeys(t, "unknown", 5)
+	c := newSeqChecker(s, [2]string{"unknown", "429: rate limited"})
+	c.checkOnce()
+
+	if got := deadKeyCount(t, s, poolID); got != 0 {
+		t.Fatalf("unknown 不该置死任何凭证，实际 %d", got)
+	}
+	if got := poolStatus(t, s, poolID); got != "active" {
+		t.Fatalf("unknown 不该判死母号，实际 %s", got)
 	}
 }

@@ -3,11 +3,11 @@ package kiro
 import (
 	"encoding/json"
 	"io"
-
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"unicode/utf8"
 )
 
 func TestSubscriptionTypes(t *testing.T) {
@@ -164,3 +164,25 @@ func TestKiroCheckNetworkFailureIsUnknown(t *testing.T) {
 }
 
 // ── Purchase 预留锁定测试 ──────────────────────────────────────
+
+// 检测失败时错误正文是排障的唯一线索：能解析出 message 就用它，解析不出来
+// 也要留下原始正文，并且按 rune 截断——按字节切会把中文切成半个字符。
+func TestCheckErrMessage(t *testing.T) {
+	if got := checkErrMessage([]byte(`{"message":"Subscription expired"}`)); got != "Subscription expired" {
+		t.Errorf("应取 JSON message 字段，实际 %q", got)
+	}
+	if got := checkErrMessage([]byte(`not json at all`)); got != "not json at all" {
+		t.Errorf("非 JSON 正文应原样保留，实际 %q", got)
+	}
+	if got := checkErrMessage([]byte(`{"reason":"x"}`)); got != `{"reason":"x"}` {
+		t.Errorf("没有 message 字段时应退回原文，实际 %q", got)
+	}
+	long := strings.Repeat("额", 300)
+	got := checkErrMessage([]byte(long))
+	if r := []rune(got); len(r) != 200 {
+		t.Errorf("应截断到 200 个 rune，实际 %d", len(r))
+	}
+	if !utf8.ValidString(got) {
+		t.Error("截断后不该出现半个字符")
+	}
+}
